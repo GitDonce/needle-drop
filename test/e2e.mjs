@@ -1,0 +1,748 @@
+// Plays whole games in Chromium against the real server. Run with: npm run test:e2e
+// Needs Playwright with Chromium, here or installed globally. Everything outside this computer (Spotify,
+// its Web Playback SDK, MusicBrainz, album covers, fonts) is faked below, so this proves nothing about the real services.
+// SHOTS=folder saves screenshots. ONLY=text runs the tests whose name contains it.
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { createServer, lanAddress } from '../server.js';
+import { SONGS } from '../public/songs.js';
+import { norm, titleOk, artistOk, showTitle } from '../public/match.js';
+
+const require = createRequire(import.meta.url);
+function loadPlaywright() {
+  try { return require('playwright'); } catch { /* try the global one */ }
+  try { return require(execSync('npm root -g').toString().trim() + '/playwright'); } catch { /* explained below */ }
+  console.error('Playwright is missing. Install it with: npm install -g playwright && npx playwright install chromium');
+  process.exit(1);
+}
+const { chromium } = loadPlaywright();
+const { SHOTS, ONLY = '' } = process.env;
+const PHONE = { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
+const TALL = { ...PHONE, viewport: { width: 390, height: 844 } };
+const COMPUTER = { viewport: { width: 1280, height: 800 } };
+const CLIENT_ID = 'e2e-client-id';
+
+/* ---------- a stand-in for Spotify and MusicBrainz ---------- */
+
+const uriOf = i => `spotify:track:${String(i).padStart(22, 'T')}`;
+const songOfUri = uri => SONGS[Number(uri.replace(/\D/g, ''))];
+// Every release here is a reissue ten years late, so the original year has to come from elsewhere.
+const release = (song, extra = {}) => ({
+  name: `${song.title} - Remastered`, uri: uriOf(SONGS.indexOf(song)), is_local: false, is_playable: true,
+  artists: song.artists.map(name => ({ name })),
+  album: { name: 'Reissue', release_date: `${Math.min(song.year + 10, 2026)}-03-01`, images: [{ url: 'https://i.scdn.co/image/big' }, { url: 'https://i.scdn.co/image/cover1' }] }, ...extra,
+});
+const some = (from, n) => SONGS.slice(from, from + n);
+const ACCOUNTS = {
+  ann: { top: some(40, 30), liked: some(100, 120), member: true },
+  bo: { top: [...some(60, 10), ...some(200, 20)], liked: some(150, 10), member: true },   // shares ten songs with ann
+  newbie: { top: [], liked: [], member: true },
+  stranger: { top: some(0, 10), liked: [], member: false },
+};
+const PLAYLISTS = { AAAAAAAAAAAAAAAAAAAAAA: some(230, 12), BBBBBBBBBBBBBBBBBBBBBB: some(250, 12) };
+
+const FAKE_SDK = `
+  window.__sdk = { uri: null, paused: true, since: 0, at: 0, log: [], taps: [] };
+  const s = window.__sdk, position = () => s.paused ? s.at : performance.now() - s.since;
+  window.__start = uri => setTimeout(() => { Object.assign(s, { uri, paused: false, since: performance.now() }); s.log.push({ start: uri }); }, 250);
+  window.Spotify = { Player: class {
+    constructor(options) { this.options = options; this.on = {}; }
+    addListener(name, fn) { this.on[name] = fn; return true; }
+    async connect() { this.options.getOAuthToken(token => setTimeout(() => this.on.ready({ device_id: 'web-' + token.split('-')[1] }), 80)); return true; }
+    disconnect() { s.paused = true; }
+    async activateElement() { s.taps.push(navigator.userActivation.isActive); }
+    async resume() { if (s.paused && s.uri) { s.since = performance.now() - s.at; s.paused = false; } }
+    async pause() { if (!s.paused) { s.at = position(); s.paused = true; s.log.push({ pausedAt: s.at }); } }
+    async getCurrentState() { return s.uri && { paused: s.paused, loading: false, position: position(), track_window: { current_track: { uri: s.uri } } }; }
+  } };
+  window.onSpotifyWebPlaybackSDKReady();`;
+
+class FakeSpotify {
+  constructor(...folders) {
+    this.redirects = folders; this.devices = true; this.broken = new Set(); this.codes = new Map(); this.tokens = new Map(); this.count = 0;
+    this.logins = []; this.searches = []; this.unexpected = []; this.app = { uri: null, playing: false, since: 0, at: 0, log: [] };
+  }
+  issue(who) { const access = `access-${who}-${++this.count}`; this.tokens.set(access, who); return access; }
+  expire(who) { for (const [token, owner] of this.tokens) if (owner === who) this.tokens.delete(token); }
+
+  async handle(route) {
+    const req = route.request(), url = new URL(req.url()), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    const json = (body, status = 200) => route.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(body) });
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    switch (url.hostname) {
+      case 'fonts.googleapis.com': case 'fonts.gstatic.com': return route.fulfill({ contentType: 'text/css', body: '' });
+      case 'i.scdn.co': return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#7a2f8f"/></svg>' });
+      case 'sdk.scdn.co': return route.fulfill({ contentType: 'text/javascript', body: FAKE_SDK });
+      case 'accounts.spotify.com': return url.pathname === '/authorize' ? this.authorize(route, url.searchParams) : this.token(new URLSearchParams(req.postData()), json);
+      case 'musicbrainz.org': return this.musicbrainz(url.searchParams.get('query'), json);
+      case 'api.spotify.com': {
+        const who = this.tokens.get(req.headers().authorization?.replace('Bearer ', ''));
+        if (!who) return json({ error: { status: 401 } }, 401);
+        if (!ACCOUNTS[who].member) return json({ error: { status: 403 } }, 403);
+        return this.api(who, req, url, json, route);
+      }
+    }
+    this.unexpected.push(req.url());
+    return route.abort();
+  }
+  authorize(route, q) {
+    this.logins.push({ dialog: q.get('show_dialog') === 'true' });
+    const wrong = q.get('client_id') !== CLIENT_ID ? 'client_id' : !this.redirects.includes(q.get('redirect_uri')) ? 'redirect_uri'
+      : q.get('response_type') !== 'code' || q.get('code_challenge_method') !== 'S256' || !q.get('state') ? 'request' : '';
+    if (wrong) return route.fulfill({ contentType: 'text/html', body: `INVALID ${wrong}` });
+    const back = extra => `${q.get('redirect_uri')}?${new URLSearchParams({ ...extra, state: q.get('state') })}`;
+    const links = Object.keys(ACCOUNTS).map(who => {
+      const code = `code-${++this.count}`;
+      this.codes.set(code, { who, challenge: q.get('code_challenge'), redirect: q.get('redirect_uri') });
+      return `<p><a id="${who}" href="${back({ code })}">Agree as ${who}</a></p>`;
+    });
+    return route.fulfill({ contentType: 'text/html', body: `<h1>Fake Spotify</h1>${links.join('')}<p><a id="cancel" href="${back({ error: 'access_denied' })}">Cancel</a></p>` });
+  }
+  token(form, json) {
+    if (form.get('grant_type') === 'refresh_token') {
+      const who = form.get('refresh_token')?.split('-')[1];
+      return ACCOUNTS[who] ? json({ access_token: this.issue(who), refresh_token: `refresh-${who}-${this.count}`, expires_in: 3600 }) : json({ error: 'invalid_grant' }, 400);
+    }
+    const grant = this.codes.get(form.get('code'));
+    this.codes.delete(form.get('code'));
+    const proof = createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url');
+    if (!grant || grant.challenge !== proof || grant.redirect !== form.get('redirect_uri') || form.get('client_id') !== CLIENT_ID) return json({ error: 'invalid_grant' }, 400);
+    return json({ access_token: this.issue(grant.who), refresh_token: `refresh-${grant.who}-${this.count}`, expires_in: 3600, token_type: 'Bearer' });
+  }
+  async api(who, req, url, json, route) {
+    const path = url.pathname.replace('/v1', ''), offset = Number(url.searchParams.get('offset') ?? 0), limit = Number(url.searchParams.get('limit') ?? 20);
+    const page = (list, wrap) => json({ total: list.length, items: list.slice(offset, offset + limit).map(wrap) });
+    const list = path.match(/^\/playlists\/(\w+)\/(items|tracks)$/);
+    if (path === '/me/top/tracks') return page(ACCOUNTS[who].top, s => release(s));
+    if (path === '/me/tracks') return page(ACCOUNTS[who].liked, s => ({ track: release(s) }));
+    if (path === '/me/playlists') return json({ total: 2, items: [{ id: 'AAAAAAAAAAAAAAAAAAAAAA', name: 'Road <trip>', images: null, items: { total: 12 } }, { id: 'CCCCCCCCCCCCCCCCCCCCCC', name: 'No count', images: [] }] });
+    if (list && !PLAYLISTS[list[1]]) return json({}, 404);
+    if (list) return list[2] === 'items' && list[1].startsWith('B') ? json({}, 403) : page(PLAYLISTS[list[1]], s => list[2] === 'items' ? { item: release(s) } : { track: release(s) });
+    if (path === '/search') return this.search(url.searchParams.get('q'), json);
+    if (path === '/me/player/devices') return json({ devices: !this.devices ? [] : [{ id: 'app-1', name: "Ann's phone", type: 'Smartphone', is_active: true, is_restricted: false }] });
+    const app = this.app, device = url.searchParams.get('device_id'), at = () => app.playing ? Date.now() - app.since : app.at;
+    if (path === '/me/player/play') {
+      const { uris, position_ms } = req.postDataJSON();
+      assert.equal(position_ms, 0, 'clips start at the beginning');
+      if (this.broken.has(uris[0])) return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });   // accepted, but silent
+      if (device === `web-${who}`) { await req.frame().page().evaluate(uri => window.__start(uri), uris[0]); return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } }); }
+      if (device !== 'app-1') return json({}, 404);
+      setTimeout(() => { Object.assign(app, { uri: uris[0], playing: true, since: Date.now() }); app.log.push({ start: uris[0] }); }, 200);
+      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+    }
+    if (path === '/me/player/pause') { if (app.playing) { app.at = at(); app.playing = false; app.log.push({ pausedAt: app.at }); } return json({}); }
+    if (path === '/me/player') return app.uri ? json({ device: { id: 'app-1' }, is_playing: app.playing, progress_ms: at(), item: { uri: app.uri } }) : route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+    this.unexpected.push(`${req.method()} ${path}`);
+    return json({}, 404);
+  }
+  // Like the real search: other versions and other artists mixed in, and now and then nothing useful.
+  search(q, json) {
+    this.searches.push(q);
+    const text = norm(q.replace(/\b(track|artist):/g, ' '));
+    const song = SONGS.filter(s => text.includes(norm(s.title.replace(/["():]/g, ' '))) && text.includes(norm(s.artists[0]))).sort((a, b) => b.title.length - a.title.length)[0];
+    const other = { ...release(SONGS[0]), name: 'Something Else', uri: uriOf(9999), artists: [{ name: 'Nobody Known' }] };
+    if (!song || SONGS.indexOf(song) % 40 === 3) return json({ tracks: { items: [other] } });
+    return json({ tracks: { items: [other, release(song, { name: `${song.title} - Live at Wembley`, uri: uriOf(9998) }), release(song)] } });
+  }
+  musicbrainz(query, json) {
+    const [, title, artist] = query.match(/^recording:"(.*)" AND artist:"(.*)"$/).map(s => s.replace(/\\(.)/g, '$1'));
+    const song = SONGS.find(s => titleOk(title, s.title) && norm(s.artists[0]) === norm(artist));
+    return json({ recordings: song ? [{ title: song.title, 'artist-credit': [{ name: artist }], 'first-release-date': `${song.year + 4}` },
+      { title: song.title, 'artist-credit': [{ name: artist }], 'first-release-date': `${song.year}-05` }, { title: 'Another Song', 'artist-credit': [{ name: artist }], 'first-release-date': '1901' }] : [] });
+  }
+}
+
+/* ---------- people ---------- */
+
+let browser, shots = 0;
+class Person {
+  static async open(world, device) {
+    const me = new Person();
+    me.touch = !!device.hasTouch; me.errors = world.errors;
+    me.context = await browser.newContext({ ...device, permissions: ['clipboard-write'] });
+    world.contexts.push(me.context);
+    await me.context.route(url => !world.isLocal(url), route => world.spotify.handle(route).catch(e => world.errors.push(`fake Spotify: ${e.stack}`)));
+    me.page = await me.context.newPage();
+    me.page.setDefaultTimeout(8000);
+    me.page.on('pageerror', e => world.errors.push(`page error: ${e.stack}`));
+    me.page.on('console', m => { if (/Ignored a message|Uncaught/.test(m.text())) world.errors.push(`console: ${m.text()}`); });
+    return me;
+  }
+  press(selector) { const el = this.page.locator(selector).first(); return this.touch ? el.tap() : el.click(); }
+  see(selector) { return this.page.waitForSelector(selector); }
+  gone(selector) { return this.page.waitForSelector(selector, { state: 'detached' }); }
+  text(selector) { return this.page.locator(selector).first().textContent(); }
+  type(selector, value) { return this.page.fill(selector, value); }
+  has(selector) { return this.page.locator(selector).count().then(n => n > 0); }
+  async twice(selector, gap = 200) {
+    const { x, y, width, height } = await this.page.locator(selector).first().boundingBox();
+    for (const ms of [gap, 0]) { await this.page.touchscreen.tap(x + width / 2, y + height / 2); await this.wait(ms); }
+  }
+  wait(ms) { return this.page.waitForTimeout(ms); }
+  state() { return this.page.evaluate(() => JSON.parse(sessionStorage.getItem('nd-session'))?.S); }
+  until(check, arg) { return this.page.waitForFunction(check, arg); }
+  // Nothing sticks out sideways, and everything that can be tapped is big enough for a thumb.
+  async look(name) {
+    const bad = await this.page.evaluate(() => {
+      const out = [];
+      if (document.documentElement.scrollWidth > innerWidth) out.push(`page is ${document.documentElement.scrollWidth}px wide in ${innerWidth}px`);
+      for (const el of document.querySelectorAll('button, input, summary')) {
+        const r = el.getBoundingClientRect(), what = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30) || el.id;
+        if (!r.width) continue;
+        if (r.left < -1 || r.right > innerWidth + 1) out.push(`"${what}" sticks out sideways`);
+        if (Math.min(el.offsetWidth, el.offsetHeight) < 44) out.push(`"${what}" is only ${el.offsetWidth}x${el.offsetHeight}`);
+        if (el.closest('.table') && (r.top < -1 || r.bottom > innerHeight + 1)) out.push(`"${what}" is cut off`);
+      }
+      return out;
+    });
+    if (SHOTS) { await this.wait(700); await this.page.screenshot({ path: `${SHOTS}/${String(++shots).padStart(2, '0')}-${name}.png` }); }
+    assert.deepEqual(bad, [], `layout of ${name}`);
+  }
+}
+
+// Swaps two letters in longer words, so every right answer is typed with a typo.
+function typo(value) {
+  const s = norm(value), i = [...s].findIndex((c, k) => k > 0 && /[a-z]/.test(c) && /[a-z]/.test(s[k + 1] ?? '') && c !== s[k + 1]);
+  return s.length < 6 || i < 0 ? s : s.slice(0, i) + s[i + 1] + s[i] + s.slice(i + 2);
+}
+
+async function setYear(person, p, year) {
+  for (let i = 0; i < 60; i++) {
+    const off = year - Number(await person.text(`[data-key="dial${p}"] .dial-year`));
+    if (!off) return;
+    const n = [50, 10, 1].find(step => Math.abs(off) >= step), button = `[data-key="dial${p}"] [data-n="${Math.sign(off) * n}"]`;
+    await person.press(await person.has(button) ? button : `[data-key="dial${p}"] [data-n="${Math.sign(off) * 10}"]`);
+  }
+  assert.fail(`the dial never reached ${year}`);
+}
+
+const scores = async person => { const v = await person.page.$$eval('.final b', els => els.map(e => Number(e.textContent))); return v; };
+
+// One song on a shared phone: `who` buzzes at the first clip and names both, then both set a year.
+async function sharedRound(phone, who, off = [0, 2]) {
+  await phone.press('.record');
+  await phone.see('.half.live');
+  await phone.press(`[data-act="buzz"][data-p="${who}"]`);
+  await phone.see('#g-title'); await phone.wait(400);
+  const S = await phone.state(), t = S.tracks[S.round];
+  await phone.type('#g-title', typo(showTitle(t.title))); await phone.type('#g-artist', typo(t.artists[0]));
+  await phone.press('.paper .btn.big');
+  await sharedYears(phone, off);
+  return t;
+}
+async function sharedYears(phone, off) {
+  await phone.see('.years .dial');
+  const S = await phone.state(), { year } = S.tracks[S.round];
+  for (const p of [0, 1]) {
+    await setYear(phone, p, Math.min(S.yearMax, year + off[p]));
+    await phone.press(`[data-act="year"][data-p="${p}"]`);
+  }
+  await phone.see('.reveal');
+}
+async function next(person) { await person.press('[data-act="next"]'); await person.gone('.reveal'); }
+
+// One song on two devices. The host names both, the guest only the artist, then both set a year.
+async function duelRound(host, guest) {
+  await host.press('.record');
+  await host.until(() => JSON.parse(sessionStorage.getItem('nd-session')).S.r.heard);
+  const S = await host.state(), t = S.tracks[S.round];
+  await host.type('#g-title', typo(showTitle(t.title))); await host.type('#g-artist', typo(t.artists[0]));
+  await host.press('[data-key="go"]');
+  await host.see('.waiting-card');
+  await guest.type('#g-artist', typo(t.artists.at(-1)));
+  await guest.press('[data-key="go"]');
+  while (!await guest.has('.dial')) {                     // the guest still lacks the title, so longer clips follow
+    await guest.see('[data-act="pass"], .dial');
+    if (!await guest.has('.dial')) {
+      const stage = (await host.state()).r.stage;
+      await guest.press('[data-act="pass"]');
+      await host.until(n => { const { S } = JSON.parse(sessionStorage.getItem('nd-session')); return S.phase === 'year' || S.r.stage > n; }, stage);
+      await guest.wait(60);
+    }
+  }
+  const { year } = (await host.state()).tracks[S.round];
+  await setYear(host, 0, year); await host.press('[data-act="year"]');
+  await guest.see('.rival:has-text("has locked a year")');
+  await setYear(guest, 1, Math.min(S.yearMax, year + 1)); await guest.press('[data-act="year"]');
+  await host.see('.reveal'); await guest.see('.reveal');
+  assert.equal(await guest.text('.answer-text h1'), showTitle(t.title));
+  return t;
+}
+
+// Signs in through the fake Spotify page.
+async function signIn(person, button, who) {
+  await person.press(button);
+  await person.page.waitForURL(/accounts\.spotify\.com/);
+  await person.press(`#${who}`);
+  await person.page.waitForURL(url => url.hostname === '127.0.0.1' && !url.search);
+}
+
+async function joinWithCode(guest, code, name) {
+  if (await guest.has('.modes')) { await guest.type('#name', name); await guest.type('#code', code); await guest.press('.join .btn'); }
+  else { await guest.type('#name', name); await guest.press('.sheet .btn.big'); }
+  await guest.see('.lobby.guest');
+}
+async function openRoom(host) {
+  await host.press('[data-act="open"]');
+  await host.until(() => /^[A-Z]{4}$/.test(document.querySelector('.code')?.textContent ?? ''));
+  return host.text('.code');
+}
+// Lets a clip end by itself, so that its length can be measured.
+async function wholeClip(person) { await person.press('.record'); await person.see('.record.playing'); await person.see('.record:not(.playing):not(.starting)'); }
+const heardClips = person => person.page.evaluate(() => window.__sdk.log);
+function checkClips(log, uri, secs) {
+  const i = log.findIndex(e => e.start === uri), stopped = log.slice(i + 1).find(e => e.pausedAt)?.pausedAt / 1000;
+  assert.ok(i >= 0, `${uri} was played`);
+  assert.ok(Math.abs(stopped - secs) < 0.45, `a ${secs}s clip stopped at ${stopped}s`);
+}
+
+/* ---------- the tests ---------- */
+
+const tests = [];
+const test = (name, options, fn) => tests.push({ name, clientId: CLIENT_ID, ...(fn ? options : {}), fn: fn ?? options });
+
+test('one phone, demo tunes: typos, steal, longer clip, year, reload, play again', { clientId: '' }, async world => {
+  const phone = await Person.open(world, PHONE);
+  await phone.page.goto(world.origin); await phone.see('.modes'); await phone.look('home');
+  await phone.type('#name', 'Ann'); await phone.press('[data-act="new"][data-mode="shared"]');
+  await phone.type('#name1', '<b>Bo</b>'); await phone.press('.card.demo'); await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-id="hard"]');
+  await phone.look('setup');
+  await phone.press('[data-act="start"]'); await phone.see('.table'); await phone.look('table');
+
+  // Song 1: Ann has the title with a typo and the wrong artist, Bo steals the artist, both years count.
+  let t = (await phone.state()).tracks[0];
+  assert.ok(await phone.page.locator('[data-act="buzz"]').first().isDisabled(), 'no buzzing before the music');
+  await phone.press('.record'); await phone.see('.half.live'); await phone.look('buzz');
+  await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0'); await phone.wait(400); await phone.look('answer');
+  await phone.type('#g-title', typo(t.title)); await phone.type('#g-artist', 'Zzz Top Hat'); await phone.press('.paper .btn.big');
+  await phone.see('.answer.p1');
+  assert.equal(await phone.text('.answer h1'), '<b>Bo</b>', 'names are text, never markup');
+  assert.ok(!await phone.has('#g-title') && await phone.has('.found.p0'), 'the found title cannot be guessed again');
+  await phone.type('#g-artist', typo(t.artists[0])); await phone.press('.paper .btn.big');
+  assert.deepEqual((await phone.state()).scores, [100, 100]);
+  await phone.see('.years .dial'); await phone.look('years');
+  await sharedYears(phone, [0, 1]); await phone.wait(1300); await phone.look('reveal');
+  assert.deepEqual((await phone.state()).scores, [160, 140]);
+  assert.equal(await phone.text('.year-big'), String(t.year));
+
+  // "Wrong year?" moves the year and the points with it.
+  await phone.press('[data-act="fix"][data-n="1"]');
+  assert.deepEqual((await phone.state()).scores, [140, 160]);
+  await phone.press('[data-act="fix"][data-n="-1"]');
+  await next(phone);
+
+  // Song 2: both miss, then a longer clip is worth less. A reload in the middle keeps everything.
+  t = (await phone.state()).tracks[1];
+  await phone.press('.record'); await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="1"]'); await phone.see('.answer.p1'); await phone.wait(400);
+  await phone.type('#g-title', 'Totally Wrong'); await phone.press('.paper .btn.big');
+  await phone.see('.answer.p0'); await phone.press('[data-act="pass"]'); await phone.see('.table');
+  assert.equal((await phone.state()).r.stage, 1);
+  await phone.page.reload(); await phone.see('.table');
+  assert.deepEqual((await phone.state()).scores, [160, 140]);
+  await phone.press('.record'); await phone.see('.half.live'); await phone.press('[data-act="more"]'); await phone.see('.half.live');
+  assert.equal((await phone.state()).r.stage, 2, '"More" moves on and plays by itself');
+  await phone.press('[data-act="buzz"][data-p="1"]'); await phone.see('.answer.p1'); await phone.wait(400);
+  await phone.type('#g-title', typo(t.title)); await phone.type('#g-artist', t.artists[0].split(' ').at(-1)); await phone.press('.paper .btn.big');
+  await sharedYears(phone, [2, 0]);
+  assert.deepEqual((await phone.state()).scores, [180, 320]);
+  await next(phone);
+  for (let i = 2; i < 5; i++) { await sharedRound(phone, 0); if (i < 4) await next(phone); }
+  await phone.press('[data-act="next"]'); await phone.see('.over'); await phone.wait(300); await phone.look('over');
+  assert.deepEqual(await scores(phone), [180 + 3 * 260, 320 + 3 * 20]);
+  assert.equal(await phone.page.locator('.log li').count(), 5);
+  await phone.press('[data-act="start"]'); await phone.see('.table');
+  assert.deepEqual((await phone.state()).scores, [0, 0]);
+  await phone.press('[data-act="menu"]'); await phone.press('.dialog [data-act="leave"]'); await phone.see('.modes');
+});
+
+test('two phones, demo tunes: wrong code, guest reload, host reload, play again', { clientId: '' }, async world => {
+  const host = await Person.open(world, PHONE), guest = await Person.open(world, TALL);
+  await host.page.goto(world.origin); await host.type('#name', 'Ann'); await host.press('[data-mode="duel"]');
+  await host.press('.card.demo'); await host.press('[data-act="rounds"][data-n="5"]'); await host.press('[data-id="hard"]');
+  const code = await openRoom(host); await host.wait(600); await host.look('lobby');
+  await guest.page.goto(world.origin); await guest.type('#code', code === 'ABCD' ? 'ABCE' : 'ABCD'); await guest.press('.join .btn');
+  await guest.see('.problem:has-text("no room with that code")');
+  await guest.page.goto(`${world.origin}/?room=${code}`); await guest.see('.room'); await guest.look('join');
+  await joinWithCode(guest, code, 'Bo'); await guest.look('guest-lobby');
+  await host.press('[data-act="start"]:not([disabled])'); await guest.see('.duel');
+  assert.ok(!(await guest.page.content()).includes((await host.state()).tracks[0].title), 'the answer is not on the guest\'s page');
+
+  await duelRound(host, guest); await guest.look('guest-reveal'); await host.look('host-reveal');
+  assert.deepEqual((await host.state()).scores, [260, 140]);
+  await guest.press('[data-act="next"]'); await host.see('.duel');           // either player may go on
+  await host.press('.record'); await host.see('.record.playing'); await guest.see('.record.playing'); await guest.look('guest-playing');
+
+  await guest.page.reload(); await guest.see('.duel');
+  assert.equal(await guest.text('.scorebar .p1 b'), '140');
+  await guest.type('#g-title', 'half typed');
+  await host.page.reload(); await host.see('.duel'); await guest.gone('.net');
+  assert.equal(await guest.page.inputValue('#g-title'), 'half typed', 'typed text survives the host\'s reload');
+  assert.deepEqual((await host.state()).scores, [260, 140]);
+  await guest.type('#g-title', '');
+  for (let i = 1; i < 5; i++) { await duelRound(host, guest); await host.press('[data-act="next"]'); if (i < 4) await guest.see('.duel'); }
+  await host.see('.over'); await guest.see('.over'); await guest.look('guest-over');
+  assert.deepEqual(await scores(host), [1300, 700]); assert.deepEqual(await scores(guest), [1300, 700]);
+  await host.press('[data-act="start"]'); await guest.see('.duel');
+  await host.press('[data-act="menu"]'); await host.press('.dialog [data-act="leave"]');
+  await guest.see('.problem:has-text("Ann closed the room")');
+});
+
+test('static preview without a server, also inside a sandboxed frame', async world => {
+  const phone = await Person.open(world, PHONE);
+  await phone.page.goto(world.preview);
+  assert.match(await phone.text('.sheet'), /Preview with demo tunes\. Spotify and two phones work once you host it\./);
+  assert.ok(!await phone.has('#code') && !await phone.has('[data-mode="duel"]'));
+  await phone.look('preview');
+  await phone.press('[data-mode="shared"]'); assert.equal(await phone.page.locator('.card').count(), 1);
+  await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-id="hard"]'); await phone.press('[data-act="start"]');
+  for (let i = 0; i < 5; i++) { await sharedRound(phone, i % 2); await phone.press('[data-act="next"]'); }
+  await phone.see('.over');
+
+  await phone.page.goto(`${world.preview}/frame`);
+  const frame = phone.page.frameLocator('iframe');
+  await frame.locator('[data-mode="shared"]').tap(); await frame.locator('[data-act="start"]').tap();
+  await frame.locator('.record').tap(); await frame.locator('.half.live').first().waitFor();
+});
+
+test('double taps count once, also on two phones', { clientId: '' }, async world => {
+  const phone = await Person.open(world, PHONE);
+  await phone.page.goto(world.origin); await phone.press('[data-mode="shared"]'); await phone.press('.card.demo'); await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-id="hard"]');
+  await phone.press('[data-act="start"]'); await phone.see('.table');
+  await phone.press('.record'); await phone.see('.half.live'); await phone.twice('[data-act="more"]'); await phone.wait(300);
+  assert.equal((await phone.state()).r.stage, 1, '"More" moves on by one clip');
+  await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="1"]'); await phone.see('.answer.p1'); await phone.wait(500);
+  await phone.twice('[data-act="pass"]', 300); await phone.wait(300);
+  let S = await phone.state();
+  assert.deepEqual([S.phase, S.r.turn, S.r.tried], ['answer', 0, [1]], 'the opponent still has the steal');
+  await phone.wait(900); await phone.type('#g-title', S.tracks[0].title); await phone.type('#g-artist', S.tracks[0].artists[0]); await phone.press('.paper .btn.big');
+  await phone.press('[data-act="year"][data-p="1"]'); await phone.twice('[data-act="year"][data-p="0"]'); await phone.wait(300);
+  S = await phone.state(); assert.deepEqual([S.round, S.phase], [0, 'reveal'], 'the answer is not skipped');
+
+  // The countdown runs out just before the tap lands.
+  await next(phone); await phone.press('.record'); await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0');
+  await phone.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 44_000; });
+  await phone.page.waitForFunction(() => document.querySelector('.answer.p1'));
+  await phone.twice('.paper .btn.big'); S = await phone.state(); assert.deepEqual([S.phase, S.r.turn], ['answer', 1]);
+
+  const host = await Person.open(world, PHONE), guest = await Person.open(world, PHONE);
+  await host.page.goto(world.origin); await host.type('#name', 'Ann'); await host.press('[data-mode="duel"]'); await host.press('.card.demo');
+  const code = await openRoom(host);
+  await guest.page.goto(world.origin); await joinWithCode(guest, code, 'Bo');
+  await guest.press('[data-act="leave"]'); await host.see('.seat.empty');                  // a slip on the back arrow
+  await joinWithCode(guest, code, 'Bo'); await host.press('[data-act="start"]:not([disabled])'); await guest.see('.duel');
+  await guest.press('[data-act="pass"]'); await host.see('.rival:has-text("is done")'); await host.wait(500);
+  await host.twice('[data-act="pass"]'); await host.wait(300);
+  S = await host.state(); assert.deepEqual([S.r.stage, S.r.done], [1, [false, false]]);
+  await guest.press('[data-act="menu"]'); await guest.press('.dialog [data-act="leave"]'); await host.see('.net:has-text("Bo left the game")');
+  await joinWithCode(guest, code, 'Bo').catch(() => {}); await guest.see('.duel'); await host.gone('.net');
+  assert.equal((await host.state()).r.stage, 1, 'the game goes on where it was');
+});
+
+test('static host in a subfolder: sign in and play a full game on one phone', async world => {
+  const phone = await Person.open(world, PHONE), folder = world.hosted;
+  await phone.page.goto(`${folder}?room=ABCD`); await phone.see('.home'); await phone.look('static-home');
+  assert.ok(!await phone.has('#code') && !await phone.has('[data-mode="duel"]') && !/Preview/.test(await phone.text('.sheet')), 'only what works without a server');
+  await phone.press('[data-mode="shared"]'); await phone.look('static-setup');
+  assert.equal(await phone.text('.bar .btn.big'), 'Sign in to Spotify', 'the next step is in view');
+  await signIn(phone, '.bar [data-act="signin"]', 'cancel'); await phone.see('.problem:has-text("cancelled")');
+  await signIn(phone, '.bar [data-act="signin"]', 'ann');
+  assert.equal(phone.page.url(), folder, 'back in the same folder, with a clean address');
+
+  world.spotify.devices = false;
+  await phone.press('.line:has-text("The Spotify app")'); await phone.see('.notice:has-text("play any song and pause it")'); await phone.look('no-devices');
+  world.spotify.devices = true;
+  await phone.press('[data-act="devices"]:has-text("Refresh")'); await phone.press('.line:has-text("Ann\'s phone")');
+  await phone.page.reload(); await phone.see('.line[aria-pressed="true"]:has-text("Ann\'s phone")');       // the choice is remembered
+
+  await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-id="hard"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
+  const app = world.spotify.app;
+  await wholeClip(phone); checkClips(app.log, (await phone.state()).tracks[0].clip.uri, 1);
+  await sharedRound(phone, 0); await next(phone);
+
+  // A reload in the middle of a clip must not leave the song running in the app.
+  await phone.press('.record'); await phone.see('.half.live'); await phone.press('[data-act="more"]'); await phone.see('.half.live');
+  await phone.page.reload(); await phone.see('.table'); await phone.wait(1200);
+  assert.equal(app.playing, false, 'the app is silent after a reload');
+
+  await phone.press('[data-act="menu"]'); await phone.press('.dialog .line:has-text("This browser")'); await phone.press('[data-act="closemenu"]');
+  await sharedRound(phone, 1); await next(phone);
+  await phone.page.reload(); await phone.see('.table');
+  await sharedRound(phone, 0); assert.ok((await phone.page.evaluate(() => window.__sdk.taps)).at(-1), 'after a reload the first tap unlocks the sound');
+  await next(phone);
+
+  // A song that stays silent can be skipped.
+  const S = await phone.state(), bad = S.tracks[S.round];
+  world.spotify.broken.add(bad.clip.uri);
+  await phone.press('.record'); await phone.page.waitForSelector('.trouble', { timeout: 12_000 }); await phone.look('trouble');
+  await phone.press('[data-act="skip"]'); await phone.gone('.trouble');
+  assert.equal((await phone.state()).round, 4);
+  await sharedRound(phone, 1); await phone.press('[data-act="next"]'); await phone.see('.over');
+  assert.match(await phone.text('.log'), /skipped/); assert.equal(await phone.page.locator('.log li').count(), 5);
+  assert.deepEqual(await scores(phone), [200 + 200 + 4 * 60, 160 + 200 + 4 * 20]);
+});
+
+test('static host without a client ID: the folder to register is shown', { clientId: '' }, async world => {
+  const phone = await Person.open(world, PHONE);
+  await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await phone.press('.card.hits');
+  assert.match(await phone.text('.panel'), /config\.json/); assert.equal(await phone.text('.uri'), world.hosted); await phone.look('static-no-id');
+});
+
+test('a phone that lies sideways is asked to turn', { clientId: '' }, async world => {
+  const phone = await Person.open(world, PHONE);
+  await phone.page.goto(world.origin); await phone.press('[data-mode="shared"]'); await phone.press('.card.demo'); await phone.press('[data-act="start"]'); await phone.see('.table');
+  assert.ok(!await phone.page.isVisible('.upright'));
+  await phone.page.setViewportSize({ width: 800, height: 340 }); assert.ok(await phone.page.isVisible('.upright'));
+  await phone.page.setViewportSize({ width: 360, height: 640 }); assert.ok(!await phone.page.isVisible('.upright'));
+});
+
+test('no client ID yet: Spotify cards explain what to do', { clientId: '' }, async world => {
+  const phone = await Person.open(world, PHONE);
+  await phone.page.goto(world.origin); await phone.press('[data-mode="shared"]'); await phone.press('.card.hits');
+  assert.match(await phone.text('.panel'), /SPOTIFY_CLIENT_ID/); assert.equal(await phone.text('.uri'), `${world.origin}/`);
+  assert.ok(await phone.page.locator('[data-act="start"]').isDisabled()); await phone.look('no-client-id');
+  await phone.page.goto(world.origin.replace('127.0.0.1', 'localhost') + '/?room=ABCD');
+  await phone.page.waitForURL(`${world.origin}/?room=ABCD`);
+});
+
+test('computer and a phone on the Wi-Fi address: Big hits, full game', async world => {
+  const host = await Person.open(world, COMPUTER), guest = await Person.open(world, PHONE);
+  await host.page.goto(world.origin); await host.look('computer-home'); await host.type('#name', 'Ann'); await host.press('[data-mode="duel"]');
+  await host.press('.card.hits'); await host.look('computer-setup');
+  assert.ok(!await host.has('[data-act="open"]'), 'needs a sign-in');
+  await signIn(host, '[data-act="signin"]', 'cancel'); await host.see('.problem:has-text("cancelled")');
+  await signIn(host, '[data-act="signin"]', 'ann'); await host.see('.setup');
+  assert.equal(await host.page.inputValue('#name'), 'Ann');
+  await host.press('[data-act="rounds"][data-n="5"]'); await host.press('[data-id="hard"]');
+  const code = await openRoom(host), address = await host.text('.address b');
+  assert.equal(address, world.wifi); assert.match(await host.text('.address'), /same Wi-Fi/); await host.look('computer-lobby');
+  await host.press('.poster [data-act="copy"]'); await host.see('text=Link copied');
+
+  await guest.page.goto(address);
+  assert.equal(await guest.page.evaluate(() => isSecureContext), false, 'plain http, as at home');
+  await joinWithCode(guest, code.toLowerCase(), 'Bo');
+  assert.ok(!await guest.has('[data-act="signin"]') && !await guest.has('[data-id="own"]'), 'the friend needs no Spotify'); await guest.look('wifi-guest');
+  await host.press('[data-act="start"]:not([disabled])'); await host.see('.duel');
+  const { tracks } = await host.state();
+  assert.equal(tracks.length, 5);
+  for (const t of tracks) {
+    const song = songOfUri(t.clip.uri);
+    assert.ok(song?.hits && song.title === t.title && song.year === t.year, `${t.title} is a hit, in its studio version, with our year`);
+  }
+  await host.look('computer-game');
+  // A real keyboard: Enter submits.
+  await host.press('.record'); await host.see('.record.playing');
+  await host.type('#g-title', typo(tracks[0].title)); await host.page.press('#g-title', 'Enter'); await host.see('.waiting-card');
+  assert.equal((await host.state()).scores[0], 100);
+  await guest.press('[data-act="pass"]'); await host.see('#g-artist'); await guest.see('#g-title');
+  world.spotify.expire('ann');                                                // the token must renew by itself
+  await duelRoundFrom(host, guest);
+  await host.look('computer-reveal');
+  for (let i = 1; i < 5; i++) { await host.press('[data-act="next"]'); await guest.see('.duel'); if (i === 1) await wholeClip(host); await duelRound(host, guest); }
+  await guest.press('[data-act="next"]'); await host.see('.over'); await guest.see('.over'); await host.look('computer-over');
+  assert.deepEqual(await scores(host), await scores(guest));
+  const log = await heardClips(host);
+  checkClips(log, tracks[1].clip.uri, 1);
+  assert.ok((await host.page.evaluate(() => window.__sdk.taps)).slice(-3).every(Boolean), 'sound is unlocked inside the tap');
+  assert.ok(!await guest.page.evaluate(() => 'Spotify' in window), 'no Spotify on the friend\'s phone');
+});
+// Finishes a song in which the host already has the title.
+async function duelRoundFrom(host, guest) {
+  await host.press('.record'); await host.see('.record.playing');
+  const S = await host.state(), t = S.tracks[S.round];
+  await host.type('#g-artist', typo(t.artists[0])); await host.press('[data-key="go"]'); await host.see('.waiting-card');
+  await guest.type('#g-title', typo(showTitle(t.title))); await guest.type('#g-artist', typo(t.artists[0])); await guest.press('[data-key="go"]');
+  await host.see('.dial'); await guest.see('.dial'); await guest.look('guest-year');
+  await host.press('[data-act="year"]'); await guest.press('[data-act="year"]');
+  await host.see('.reveal'); await guest.see('.reveal');
+}
+
+test('computer and a phone on the Wi-Fi address: Both of you, friend signs in on the computer', async world => {
+  const host = await Person.open(world, COMPUTER), guest = await Person.open(world, PHONE);
+  await host.page.goto(world.origin); await host.type('#name', 'Ann'); await host.press('[data-mode="duel"]'); await host.press('.card.both');
+  await signIn(host, '[data-act="signin"]', 'ann'); await host.press('[data-act="rounds"][data-n="5"]'); await host.press('[data-id="hard"]');
+  const code = await openRoom(host);
+  await guest.page.goto(world.wifi); await joinWithCode(guest, code, 'Bo');
+  assert.match(await guest.text('.sheet'), /on Ann's screen/); await guest.look('wifi-guest-both');
+  assert.ok(await host.page.locator('[data-act="start"]').isDisabled()); await host.look('computer-both');
+
+  await signIn(host, '[data-slot="second"]', 'stranger'); await host.see('.problem:has-text("added as a user")');
+  await signIn(host, '[data-slot="second"]', 'ann'); await host.press('[data-act="start"]:not([disabled])');
+  await host.see('.problem:has-text("same Spotify account")');
+  await signIn(host, '[data-slot="second"]', 'bo'); await guest.see('.ok');
+  assert.equal(await host.text('.code'), code, 'the room is still the same');
+  assert.ok(world.spotify.logins.slice(1).every(l => l.dialog), 'Spotify is asked to offer another account');
+  await host.press('[data-act="start"]:not([disabled])'); await host.see('.duel');
+  const { tracks } = await host.state();
+  assert.ok(tracks.every(t => t.from === 'both'), 'songs both play come first');
+  for (let i = 0; i < 5; i++) {
+    await duelRound(host, guest);
+    assert.equal(await guest.text('.from'), 'You both play this');
+    await host.press('[data-act="next"]'); if (i < 4) await guest.see('.duel');
+  }
+  await guest.see('.over'); assert.equal((await scores(guest))[0] > 0, true);
+});
+
+test('two phones, Both of you: the guest signs in on their own phone and plays sound there too', async world => {
+  const host = await Person.open(world, PHONE), guest = await Person.open(world, TALL);
+  await host.page.goto(world.origin); await host.type('#name', 'Ann'); await host.press('[data-mode="duel"]'); await host.press('.card.both');
+  await signIn(host, '[data-act="signin"]', 'ann'); await host.press('[data-act="rounds"][data-n="15"]'); await host.press('[data-id="hard"]');
+  const code = await openRoom(host);
+  await guest.page.goto(`${world.origin}/?room=${code}`); await joinWithCode(guest, code, 'Bo'); await guest.look('guest-both');
+  await signIn(guest, '[data-act="signin"][data-pool]', 'bo'); await guest.see('.ok'); await host.see('text=Bo\'s songs: added'); await host.look('host-both-ready');
+  await guest.press('[data-id="own"]');
+  await host.press('[data-act="start"]:not([disabled])'); await guest.see('.duel');
+  const S = await host.state(), count = from => S.tracks.filter(t => t.from === from).length;
+  assert.deepEqual([S.tracks.length, count('both')], [15, 10]); assert.ok(Math.abs(count(0) - count(1)) <= 1, 'the rest is shared fairly');
+  await guest.press('.record'); await guest.see('.record.playing');
+  assert.equal((await heardClips(guest))[0].start, S.tracks[0].clip.uri);
+  const labels = { both: 'You both play this', 0: "From Ann's most played", 1: "From Bo's most played" };
+  for (let i = 0; i < 15; i++) {
+    const t = await duelRound(host, guest);
+    assert.equal(await host.text('.from'), labels[t.from]);
+    await host.press('[data-act="next"]'); if (i < 14) await guest.see('.duel');
+  }
+  await guest.see('.over'); await host.see('.over');
+  assert.deepEqual(await scores(host), await scores(guest));
+});
+
+test('one phone, Through the years: decade range', async world => {
+  const phone = await Person.open(world, PHONE);
+  await phone.page.goto(world.origin); await phone.press('[data-mode="shared"]'); await phone.type('#name0', 'Ann'); await phone.type('#name1', 'Bo'); await phone.press('.card.years');
+  await signIn(phone, '[data-act="signin"]', 'ann');
+  await phone.press('[data-y="1970"]'); await phone.press('[data-y="1990"]');
+  assert.equal(await phone.text('.range'), '1970s to 1990s'); await phone.look('decades');
+  await phone.press('[data-act="rounds"][data-n="10"]'); await phone.press('[data-id="hard"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
+  const { tracks } = await phone.state(), decades = [1970, 1980, 1990].map(d => tracks.filter(t => t.year >= d && t.year < d + 10).length);
+  assert.equal(tracks.length, 10); assert.equal(decades[0] + decades[1] + decades[2], 10, 'nothing outside the range');
+  assert.ok(Math.min(...decades) >= 2, `spread over the decades: ${decades}`);   // 3, 3 and 4, unless Spotify lacks a song
+  for (let i = 0; i < 10; i++) { await sharedRound(phone, i % 2); if (!i) { await phone.wait(1300); await phone.look('spotify-reveal'); } await phone.press('[data-act="next"]'); }
+  await phone.see('.over'); assert.deepEqual(await scores(phone), [5 * 200 + 10 * 60, 5 * 200 + 10 * 20]);
+  const again = tracks.map(t => t.title);
+  await phone.press('[data-act="start"]'); await phone.see('.table');
+  assert.ok((await phone.state()).tracks.every(t => !again.includes(t.title)), 'Play again brings new songs');
+});
+
+test('one phone, My music: liked, top, playlist, pasted link, and the Spotify app as the speaker', async world => {
+  const phone = await Person.open(world, PHONE), full = async rounds => {
+    for (let i = 0; i < rounds; i++) {
+      // Spotify's year is ten years late; the lookup must have repaired it before the reveal.
+      const { round, tracks } = await phone.state(), song = songOfUri(tracks[round].clip.uri);
+      await phone.until(([n, y]) => JSON.parse(sessionStorage.getItem('nd-session')).S.tracks[n].year === y, [round, song.year]);
+      await sharedRound(phone, i % 2);
+      assert.equal(await phone.text('.year-big'), String(song.year)); assert.equal(await phone.text('.answer-text h1'), song.title);
+      await phone.press('[data-act="next"]');
+    }
+    await phone.see('.over');
+  };
+  const from = async (list, note) => assert.ok((await phone.state()).tracks.every(t => list.includes(songOfUri(t.clip.uri))), note);
+  await phone.page.goto(world.origin); await phone.press('[data-mode="shared"]'); await phone.press('.card.mine');
+  await signIn(phone, '[data-act="signin"]', 'ann');
+  await phone.see('.line:has-text("Road <trip>")'); assert.ok(!(await phone.text('.panel')).includes('null')); await phone.look('my-music');
+  await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-id="hard"]');
+  await phone.press('[data-type="liked"]'); await phone.press('[data-act="start"]'); await phone.see('.table'); await from(ACCOUNTS.ann.liked, 'liked songs');
+  await full(5);
+
+  await phone.press('[data-act="tosetup"]'); await phone.press('[data-type="top"]'); await phone.press('[data-act="start"]'); await phone.see('.table'); await from(ACCOUNTS.ann.top, 'top songs');
+  await phone.press('[data-act="menu"]'); await phone.press('[data-act="devices"]'); await phone.press('.line:has-text("Ann\'s phone")'); await phone.look('sound-menu'); await phone.press('[data-act="closemenu"]');
+  await wholeClip(phone);
+  checkClips(world.spotify.app.log, (await phone.state()).tracks[0].clip.uri, 1);
+  await full(5);
+
+  await phone.press('[data-act="tosetup"]'); await phone.press('[data-type="playlist"]:has-text("Road")'); await phone.press('[data-act="start"]'); await phone.see('.table');
+  await from(PLAYLISTS.AAAAAAAAAAAAAAAAAAAAAA, 'playlist');
+  await phone.press('[data-act="menu"]'); await phone.press('.dialog [data-act="leave"]');
+  await phone.press('[data-mode="shared"]'); await phone.type('#paste', 'not a link'); await phone.see('.bad');
+  await phone.type('#paste', 'https://open.spotify.com/playlist/BBBBBBBBBBBBBBBBBBBBBB?si=1'); await phone.press('[data-act="start"]'); await phone.see('.table');
+  await from(PLAYLISTS.BBBBBBBBBBBBBBBBBBBBBB, 'pasted playlist');
+});
+
+test('one phone, Both of you: second sign-in', async world => {
+  const phone = await Person.open(world, PHONE);
+  await phone.page.goto(world.origin); await phone.press('[data-mode="shared"]'); await phone.type('#name0', 'Ann'); await phone.type('#name1', 'Bo'); await phone.press('.card.both');
+  await phone.look('both-none');
+  await signIn(phone, '.who-slot.p1 [data-act="signin"]', 'bo');             // in either order
+  assert.equal(await phone.text('.bar .btn.big'), 'Sign in as Ann');
+  await signIn(phone, '.who-slot.p0 [data-act="signin"]', 'bo');             // Spotify still had Bo's account open
+  await phone.press('[data-act="start"]'); await phone.see('.problem:has-text("same Spotify account")'); await phone.look('both-same');
+  await signIn(phone, '.who-slot.p0 [data-act="signin"]:has-text("Change")', 'ann'); await phone.look('both-added');
+  assert.ok(world.spotify.logins.every(l => l.dialog), 'Spotify always asks who is signing in');
+  assert.equal(await phone.page.locator('.who-slot .tick').count(), 2);
+  assert.ok(!JSON.stringify(await phone.page.evaluate(() => ({ ...localStorage, ...sessionStorage }))).includes('access-bo'), 'the second sign-in is not kept');
+  await phone.press('[data-act="rounds"][data-n="15"]'); await phone.press('[data-id="hard"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
+  const { tracks } = await phone.state(), count = from => tracks.filter(t => t.from === from).length;
+  assert.equal(count('both'), 10); assert.ok(Math.abs(count(0) - count(1)) <= 1);
+  const labels = { both: 'You both play this', 0: "From Ann's most played", 1: "From Bo's most played" };
+  for (let i = 0; i < 15; i++) {
+    const t = await sharedRound(phone, i % 2);
+    assert.equal(await phone.text('.from'), labels[t.from]); assert.ok(artistOk(await phone.text('.answer-text p'), [t.artists.join(', ')]));
+    await phone.press('[data-act="next"]');
+  }
+  await phone.see('.over'); assert.equal(await phone.page.locator('.log li').count(), 15);
+});
+
+test('one phone, Both of you: one player has no top songs yet', async world => {
+  const phone = await Person.open(world, PHONE);
+  await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await phone.type('#name0', 'Ann'); await phone.type('#name1', 'Bo'); await phone.press('.card.both');
+  await signIn(phone, '.bar [data-act="signin"]', 'newbie'); await signIn(phone, '.bar [data-act="signin"]', 'bo');
+  await phone.press('[data-act="start"]'); await phone.see('.table'); await phone.see('.toast:has-text("all from Bo")');
+  assert.ok((await phone.state()).tracks.every(t => t.from === 1));
+});
+
+/* ---------- running them ---------- */
+
+async function makeWorld(clientId) {
+  const listen = (server, ...at) => new Promise(done => server.listen(0, ...at, () => done(server.address().port)));
+  const game = createServer({ clientId }), port = await listen(game);
+  // The same files with no server behind them, as on a static host.
+  const files = http.createServer(async (req, res) => {
+    if (new URL(req.url, 'http://x').pathname === '/config.json') return res.writeHead(404, { 'access-control-allow-origin': '*' }).end();
+    if (req.url === '/frame') return res.writeHead(200, { 'content-type': 'text/html' }).end('<iframe sandbox="allow-scripts" src="/" style="border:0;width:360px;height:600px"></iframe>');
+    const file = await fetch(`http://127.0.0.1:${port}${req.url}`);
+    res.writeHead(file.status, { 'content-type': file.headers.get('content-type'), 'access-control-allow-origin': '*' }).end(Buffer.from(await file.arrayBuffer()));
+  });
+  // GitHub Pages: static files in a subfolder, and a config.json with the client ID.
+  const pages = http.createServer(async (req, res) => {
+    const { pathname } = new URL(req.url, 'http://x');
+    if (!pathname.startsWith('/needle-drop/')) return res.writeHead(404).end('no such page');
+    if (pathname === '/needle-drop/config.json') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ clientId, static: true }));
+    const file = await fetch(`http://127.0.0.1:${port}${pathname.replace('/needle-drop', '')}`);
+    res.writeHead(file.status, { 'content-type': file.headers.get('content-type') }).end(Buffer.from(await file.arrayBuffer()));
+  });
+  const hosted = `http://127.0.0.1:${await listen(pages, '127.0.0.1')}/needle-drop/`;
+  const origin = `http://127.0.0.1:${port}`, lan = lanAddress(), errors = [];
+  assert.ok(lan, 'this computer has no network address, so the friend\'s phone cannot be tested');
+  return {
+    origin, wifi: `http://${lan}:${port}`, preview: `http://127.0.0.1:${await listen(files, '127.0.0.1')}`,
+    hosted, spotify: new FakeSpotify(`${origin}/`, hosted), contexts: [], errors, isLocal: url => ['127.0.0.1', 'localhost', lan].includes(url.hostname),
+    async close() {
+      for (const c of this.contexts) await c.close();
+      for (const s of [game, files, pages]) { s.closeAllConnections(); s.close(); }
+    },
+  };
+}
+
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+// No proxy and no Spotify: requests that a closing page sends cannot be faked, so they must not get out.
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(https?|all|no)_proxy$/i.test(name)));
+browser = await chromium.launch({ env, args: ['--host-resolver-rules=MAP *.spotify.com ~NOTFOUND'] });
+let failed = 0, ran = 0;
+for (const { name, clientId, fn } of tests.filter(t => t.name.includes(ONLY))) {
+  const world = await makeWorld(clientId), started = Date.now();
+  ran++;
+  try {
+    await fn(world);
+    assert.deepEqual(world.errors, []); assert.deepEqual(world.spotify.unexpected, [], 'requests nobody expected');
+    console.log(`ok    ${name} (${((Date.now() - started) / 1000).toFixed(1)}s)`);
+  } catch (e) {
+    failed++;
+    console.log(`FAIL  ${name}\n${e.stack}\n${world.errors.join('\n')}`);
+    if (SHOTS) for (const [i, c] of world.contexts.entries()) await c.pages()[0]?.screenshot({ path: `${SHOTS}/fail-${ran}-${i}.png` }).catch(() => {});
+  } finally { await world.close(); }
+}
+await browser.close();
+console.log(`${ran - failed} passed, ${failed} failed`);
+process.exitCode = failed || !ran ? 1 : 0;
