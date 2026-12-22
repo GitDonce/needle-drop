@@ -11,7 +11,6 @@ export const options = [
     choices: [{ value: 4, label: 'Short', small: '4 pulls' }, { value: 5, label: 'Medium', small: '5 pulls' }, { value: 7, label: 'Long', small: '7 pulls' }] },
 ];
 export const songs = { first: 14, low: 6, more: 8, min: 2 };
-export const CLIP = 30;     // seconds of a song
 export const ROLL = 3;      // from this many songs in a row a pull counts double
 const NEAR = 12;            // distractors come from this many songs closest in year
 
@@ -85,6 +84,9 @@ function settle(S, by, why) {
   return true;
 }
 
+// Who is still to answer after the other one passed: that player gets a few seconds (the shell counts them).
+export const waiting = S => { const p = S.passed.indexOf(false); return S.phase === 'pick' && p >= 0 && S.passed[1 - p] && S.wrong[p] < 0 ? p : -1; };
+
 export function apply(S, p, a, rand = Math.random) {
   if (a.round !== undefined && a.round !== S.round) return false;        // a tap or a callback that was meant for the song before
   if (p !== 0 && p !== 1) return false;
@@ -145,8 +147,8 @@ export function screen(ctx) {
     if (S.phase === 'ready') return s.starting ? 'Dropping the needle' : s.warming ? 'Getting Spotify ready' : s.playing ? 'Listen' : 'Tap the record to play';
     if (S.phase === 'reveal') return r.by === p ? S.done ? 'You pulled it all the way' : r.pull > 1 ? 'Yours, and a double pull' : 'Yours. One pull' : r.by !== null ? `${other} was first` : r.why === 'skipped' ? 'Skipped' : 'Nobody got it';
     if (S.wrong[p] >= 0) return 'Wrong. You sit this one out';
-    if (S.passed[p]) return `Skips if ${other} passes too`;
-    return S.wrong[1 - p] >= 0 ? `${other} is out. Take your time` : S.passed[1 - p] ? `${other} passed` : 'Which song is it?';
+    if (S.passed[p]) return html`Skips in ${ctx.hurry}`;
+    return S.wrong[1 - p] >= 0 ? `${other} is out. Take your time` : S.passed[1 - p] ? html`${other} passed. ${ctx.hurry} seconds left` : 'Which song is it?';
   };
   const titles = p => html`<div class="quick-opts ${S.wrong[p] >= 0 ? 'quick-shake' : ''}" data-key="opts${p}-${S.round}">${S.opts.map((o, i) => {
     const no = S.wrong[0] === i || S.wrong[1] === i;
@@ -183,7 +185,7 @@ export const actions = {
     const S = ctx.state, round = S.round;
     if (S.phase !== 'ready' && S.phase !== 'pick') return;
     if (ctx.sound().playing) return;
-    ctx.play(round, CLIP, { onstart: () => {
+    ctx.playOn(round, { onstart: () => {
       const wait = liveAt - Date.now(), live = () => ctx.act(0, { type: 'heard', round });
       if (wait > 0 && wait <= HOLD) ctx.after(wait, live); else live();
     } });
@@ -212,6 +214,7 @@ export const actions = {
     ctx.sfx('tick');
     if (ctx.state.phase === 'reveal') ctx.say(`${ctx.state.result.why === 'skipped' ? 'Skipped' : 'Nobody got it'}. It was ${ctx.state.log.at(-1).title}.`);
   },
+  timeup(ctx, p) { if (ctx.act(p, { type: 'pass' })) { ctx.sfx('tick'); ctx.say(`Skipped. It was ${ctx.state.log.at(-1).title}.`); } },
   skip(ctx) { ctx.stop(); ctx.act(0, { type: 'skip' }); },
   // The tap that ends the reveal also starts the next song: sound may only start from a tap.
   next(ctx) {

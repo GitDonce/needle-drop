@@ -9,7 +9,7 @@ import { distractors } from './quick.js';
 
 export const songs = { first: 10, low: 4, more: 6, min: 3 };
 export const GOAL = 10;     // points to win
-export const CLIP = 15;     // seconds of a song
+export const CLIP = 15;     // at least this much of the song follows where it starts
 
 const face = t => ({ title: showTitle(t.title), artist: t.anime?.[0] ?? t.artists.slice(0, 2).join(', ') });      // an anime song comes with its show
 const shuffle = (list, rand) => {
@@ -213,7 +213,7 @@ export const actions = {
     const S = ctx.state, round = S.round;
     if (S.phase !== 'ready' && S.phase !== 'guess' && S.phase !== 'bonus') return;
     if (ctx.sound().playing && ctx.sound().index === round) return;
-    ctx.play(round, CLIP, { from: S.from, onstart: () => ctx.act(0, { type: 'heard', round }) });
+    ctx.playOn(round, { from: S.from, again: S.from, onstart: () => ctx.act(0, { type: 'heard', round }) });
   },
   say(ctx, el) {
     const p = Number(el.dataset.p);

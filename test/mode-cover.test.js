@@ -1,7 +1,7 @@
 // Rules of Blurry cover, without a browser. Run with: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, apply, setYear, options, songs, points, nextUp, winner, STEPS, STEP_SECS, CLIP } from '../public/modes/cover.js';
+import { newGame, apply, setYear, options, songs, points, nextUp, winner, STEPS, STEP_SECS, waiting } from '../public/modes/cover.js';
 
 const track = (title, artist, year, cover = `https://i.scdn.co/image/${title.replace(/\W/g, '')}`) => ({ title, artists: [].concat(artist), year, cover, clip: { kind: 'spotify', uri: title } });
 const tracks = (n, bare = []) => Array.from({ length: n }, (_, i) => track(`Song ${i}`, `Artist ${i}`, 1960 + i * 3, bare.includes(i) ? null : undefined));
@@ -17,7 +17,7 @@ test('cover: four titles are dealt, and nothing counts before the music', () => 
   assert.equal(S.phase, 'ready'); assert.equal(S.opts.length, 4); assert.equal(S.drawn, false);
   assert.deepEqual(S.opts[S.right], { title: 'Song 0', artist: 'Artist 0' });
   assert.ok(S.opts.every(o => Object.keys(o).join() === 'title,artist'), 'only what is shown is stored');
-  for (const a of [{ type: 'buzz' }, { type: 'pass' }, { type: 'pick', i: S.right }, { type: 'step', step: 1 }, { type: 'end' }, { type: 'next' }]) assert.ok(!apply(S, 0, a), `${a.type} before the music`);
+  for (const a of [{ type: 'buzz' }, { type: 'pass' }, { type: 'pick', i: S.right }, { type: 'step', step: 1 }, { type: 'next' }]) assert.ok(!apply(S, 0, a), `${a.type} before the music`);
   hear(S); assert.equal(S.phase, 'look');
   assert.ok(!apply(S, 0, { type: 'heard', round: 0 })); assert.ok(!apply(S, 2, { type: 'buzz' }), 'only two players');
   assert.equal(JSON.stringify(S), JSON.stringify(structuredClone(S)), 'the state is plain data');
@@ -25,7 +25,7 @@ test('cover: four titles are dealt, and nothing counts before the music', () => 
 
 test('cover: the cover gets sharper one step at a time, and an early slam is worth more', () => {
   assert.deepEqual(STEPS, [4, 6, 8, 12, 24]); assert.ok(STEPS.every(n => STEPS.at(-1) % n === 0), 'every step is whole pixels');
-  assert.equal(STEPS.length * STEP_SECS, 25); assert.ok(CLIP > 25);
+  assert.equal(STEPS.length * STEP_SECS, 25);
   assert.deepEqual(STEPS.map((_, i) => points(i)), [5, 4, 3, 2, 1]);
   const S = start(12, 25);
   hear(S);
@@ -86,7 +86,9 @@ test('cover: two passes skip the song, a pass can be taken back, the song can ru
   apply(S, 0, { type: 'next' });
   assert.ok(apply(S, 0, { type: 'skip' }), 'before any sound'); assert.equal(S.result.why, 'skipped'); assert.ok(!apply(S, 0, { type: 'skip' }));
   apply(S, 0, { type: 'next' }); hear(S);
-  assert.ok(apply(S, 0, { type: 'end', round: 2 })); assert.equal(S.result.why, 'nobody'); assert.ok(!apply(S, 0, { type: 'end', round: 2 }));
+  assert.ok(!apply(S, 0, { type: 'end' }), 'the song never ends the round');
+  assert.equal(waiting(S), -1); apply(S, 1, { type: 'pass' }); assert.equal(waiting(S), 0, 'one passed: the other gets the clock');
+  apply(S, 0, { type: 'buzz' }); assert.equal(waiting(S), -1); apply(S, 0, { type: 'pick', i: wrong(S) }); assert.deepEqual([S.phase, S.result.why], ['reveal', 'nobody']);
   // One is locked out and the other passes: nobody. One passes and the other is too late: nobody as well.
   apply(S, 0, { type: 'next' }); hear(S);
   apply(S, 0, { type: 'buzz' }); apply(S, 0, { type: 'pick', i: wrong(S) }); assert.ok(apply(S, 1, { type: 'pass' }));
@@ -111,7 +113,7 @@ test('cover: a whole game to every goal on the setup screen, and a late callback
   const S = start();
   win(S, 0);
   assert.equal(S.round, 1);
-  for (const type of ['heard', 'step', 'end', 'late', 'nocover']) assert.ok(!apply(S, 0, { type, round: 0, step: 1, buzz: S.buzz }), `${type} for the song before`);
+  for (const type of ['heard', 'step', 'late', 'nocover']) assert.ok(!apply(S, 0, { type, round: 0, step: 1, buzz: S.buzz }), `${type} for the song before`);
   assert.equal(S.phase, 'ready'); assert.ok(!apply(S, 0, { type: 'next' }), 'a second tap on Next');
 });
 
@@ -119,7 +121,7 @@ test('cover: when the songs run out the points decide', () => {
   const S = start(3, 25);
   win(S, 0, 4); win(S, 1, 0); assert.equal(S.phase, 'ready'); win(S, 1, 3);
   assert.deepEqual([S.phase, S.done, S.scores, winner(S), S.log.length], ['over', false, [1, 7], 1, 3]);
-  const T = start(3, 25); win(T, 0); win(T, 1); hear(T); apply(T, 0, { type: 'end' }); apply(T, 0, { type: 'next' });
+  const T = start(3, 25); win(T, 0); win(T, 1); hear(T); apply(T, 0, { type: 'pass' }); apply(T, 1, { type: 'pass' }); apply(T, 0, { type: 'next' });
   assert.deepEqual([T.phase, winner(T)], ['over', -1], 'equal points are a tie');
 });
 

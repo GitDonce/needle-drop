@@ -855,6 +855,68 @@ test('one player passes: the other has five seconds, then it is the year', async
   await phone.press('[data-act="giveup"][data-p="1"]'); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0'); await phone.type('#g-title', 'Totally Wrong'); await phone.press('.lock'); await phone.see('.years .dial'); assert.equal((await phone.state()).r.stage, 0);
 });
 
+test('the last part keeps playing: after wrong answers, and from the start when the song is over', async world => {
+  const phone = await Person.open(world, PHONE, { auto: true });
+  await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await signIn(phone, '.bar [data-act="signin"]', 'ann'); await phone.press('[data-id="hard"]'); await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
+  await phone.press('.record'); for (let i = 0; i < 4; i++) { await phone.see('.half.live'); await phone.press('.more'); }
+  await phone.see('.half.live'); await phone.see('.record.playing'); assert.equal(await phone.text('#left'), 'on');
+  const { uri } = (await phone.state()).tracks[0].clip, starts = async () => (await heardClips(phone)).filter(e => e.start === uri).map(e => e.from / 1000);
+  for (let i = 0; i < 2; i++) {
+    const before = (await starts()).length; await phone.wait(600); await phone.press('[data-act="buzz"][data-p="0"]');
+    for (const p of [0, 1]) { await phone.see(`.answer.p${p}`); await phone.gone('.flash'); await phone.type('#g-title', 'Totally Wrong'); await phone.press('.lock'); }
+    await phone.see('.table .record.playing'); const S = await phone.state(); assert.deepEqual([S.phase, S.r.stage], ['listen', 4]);
+    const all = await starts(); assert.ok(all.length > before && all.at(-1) >= all[before - 1], 'it goes on where it was'); assert.ok(all.at(-1) > 1);
+  }
+  // The whole song is over: the wait for its end is cut to two seconds.
+  await phone.page.evaluate(() => { const real = window.setTimeout; window.setTimeout = (fn, ms, ...rest) => { if (ms < 20_000) return real(fn, ms, ...rest); window.setTimeout = real; return real(fn, 2000, ...rest); }; });
+  await phone.press('.record'); await phone.see('.record.playing'); const before = (await starts()).length;
+  await phone.page.evaluate(() => { window.__sdk.since -= 600_000; });
+  await phone.gone('.record.playing'); await phone.wait(2000); assert.equal((await phone.state()).phase, 'listen'); await phone.see('.record.playing');
+  assert.equal((await starts()).length, before + 1); assert.equal((await starts()).at(-1), 0, 'from the start again');
+  await phone.see('.half.live'); await phone.press('[data-act="giveup"][data-p="0"]'); await phone.press('[data-act="giveup"][data-p="1"]'); await phone.see('.years .dial');
+});
+
+test('non-stop, skip and give up on one phone', async world => {
+  const phone = await Person.open(world, PHONE, { auto: true });
+  await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await signIn(phone, '.bar [data-act="signin"]', 'ann');
+  await phone.press('.game[data-id="nonstop"]'); assert.ok(!await phone.has('[data-act="ladder"]'), 'nothing to choose about parts'); await phone.look('nonstop-setup');
+  await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-act="start"]'); await phone.see('.table'); await phone.press('.record'); await phone.see('.half.live');
+  let S = await phone.state(); assert.equal(await phone.text('#left'), 'on'); assert.ok(!await phone.has('.more')); await phone.look('nonstop');
+  await phone.press('[data-act="buzz"][data-p="1"]'); await phone.see('.answer.p1'); await phone.look('give-up'); await phone.type('#g-title', 'Totally Wrong'); await phone.press('.lock');
+  await phone.see('.table .record.playing'); await phone.gone('.flash');
+  await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0'); await phone.type('#g-title', S.tracks[0].title); await phone.press('.lock'); await phone.see('.reveal'); await phone.gone('.flash');
+  S = await phone.state(); assert.deepEqual([S.phase, S.scores], ['reveal', [100, 0]]); await phone.look('nonstop-reveal');
+  // Skip: the next song sounds at once.
+  await phone.press('[data-act="next"]'); await phone.see('.half.live'); await phone.press('[data-act="drop"][data-p="1"]'); await phone.see('.toast:has-text("Skipped")'); await phone.see('.half.live'); await phone.look('skipped');
+  S = await phone.state(); assert.deepEqual([S.round, S.phase, S.scores], [2, 'listen', [100, 0]]); assert.equal((await heardClips(phone)).findLast(e => e.start).start, S.tracks[2].clip.uri);
+  // Give up after a buzz: the other one answers, and after both it is over.
+  await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0'); await phone.wait(500); await phone.press('.answer [data-act="giveup"]'); await phone.see('.answer.p1'); await phone.gone('.flash');
+  await phone.press('.answer [data-act="pass"]'); await phone.see('.reveal'); assert.deepEqual((await phone.state()).scores, [100, 0]);
+  // Another game: the skip is in the menu.
+  await phone.press('[data-act="menu"]'); await phone.press('.swap[data-id="quick"]'); await phone.see('.table.quick'); await phone.press('.record'); await phone.see('.quick-opt'); const round = (await phone.game()).round;
+  await phone.press('[data-act="menu"]'); await phone.press('[data-act="drop"]'); await phone.see('.toast:has-text("Skipped")'); await phone.see('.quick-opt'); assert.deepEqual([(await phone.game()).round, (await phone.game()).phase], [round + 1, 'pick']);
+});
+
+test('main page: both players connect Spotify there, and player 2 can be removed', async world => {
+  const phone = await Person.open(world, PHONE);
+  await phone.page.goto(world.hosted); await phone.see('.accounts'); await phone.look('home-accounts');
+  await signIn(phone, '.accounts .p0 [data-act="signin"]', 'ann'); await phone.see('.accounts .p0 .tick');
+  await signIn(phone, '.accounts .p1 [data-act="signin"]', 'bo'); await phone.see('.accounts .p1 .tick'); await phone.look('home-connected');
+  await phone.page.reload(); await phone.see('.accounts .p1 .tick'); await phone.press('[data-mode="shared"]'); assert.ok(await phone.has('.card.both[aria-pressed="true"]')); assert.ok(await phone.has('[data-act="start"]:not([disabled])'), 'ready to start');
+  await phone.press('[data-act="home"]'); await phone.press('.accounts .p1 [data-act="forget"]'); await phone.gone('.accounts .p1 .tick'); await phone.page.reload(); await phone.see('.accounts'); assert.ok(!await phone.has('.accounts .p1 .tick'));
+});
+
+test('non-stop on two phones: wrong answers, a give up, the microphone, a skip by the guest', async world => {
+  const host = await Person.open(world, PHONE, { auto: true }), guest = await Person.open(world, PHONE, { auto: true });
+  await host.page.goto(world.hosted); await host.type('#name', 'Ann'); await host.press('[data-mode="duel"]'); await signIn(host, '.bar [data-act="signin"]', 'ann'); await host.press('.game[data-id="nonstop"]'); await host.press('[data-act="rounds"][data-n="5"]'); await host.press('[data-act="open"]'); await host.see('h1.code');
+  const link = await host.page.getAttribute('[data-act="copy"]', 'data-text'); await guest.page.goto(link); await guest.see('.who-slot'); await guest.look('join-spotify'); await guest.type('#name', 'Bo'); await guest.press('.sheet .btn.big');
+  await host.press('[data-act="start"]:not([disabled])'); await guest.see('.duel'); await host.press('.record'); await guest.see('.record.playing'); let S = await host.state();
+  await host.type('#g-title', 'Totally Wrong'); await host.press('.lock'); await host.gone('.flash'); assert.equal(await host.page.inputValue('#g-title'), '', 'empty for another try'); assert.ok(await host.has('.record.playing')); await host.look('nonstop-duel');
+  await guest.type('#g-title', S.tracks[0].title); await guest.press('.lock'); await guest.see('.reveal'); await host.see('.reveal'); assert.deepEqual((await host.state()).scores, [0, 100]);
+  await guest.press('[data-act="next"]'); await guest.see('.duel .record.playing'); await host.gone('.flash'); await host.press('[data-act="giveup"]'); await host.see('.waiting-card:has-text("You gave up")'); await guest.see('.rival:has-text("gave up")'); assert.ok(!await guest.has('#clock'), 'no hurry for the one who goes on alone'); await guest.look('nonstop-alone');
+  await guest.press('[data-act="drop"]'); await host.see('.toast:has-text("Skipped")'); await guest.see('.duel .fields'); S = await host.state(); assert.deepEqual([S.round, S.phase, S.scores], [2, 'listen', [0, 100]]); await host.see('.record.playing');
+});
+
 test('switch game, one phone: from the menu, from the end screen, cancelled, and the names stay', async world => {
   const phone = await Person.open(world, PHONE);
   await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await phone.type('#name0', 'Ann'); await phone.type('#name1', 'Bo'); await signIn(phone, '.bar [data-act="signin"]', 'ann');
@@ -882,7 +944,7 @@ test('switch game, two phones: the host and the guest can both do it, and play a
   const titles = async () => (await host.state()).tracks.map(t => t.title).join(), other = async old => { await host.page.waitForFunction(o => { const s = JSON.parse(sessionStorage.getItem('nd-session')).S; return s && s.tracks.map(t => t.title).join() !== o; }, old, { timeout: 15_000 }); return host.state(); };
   // The host switches in the middle of the first song, while it plays.
   let old = await titles(); await host.press('.record'); await guest.see('.record.playing');
-  await host.press('[data-act="menu"]'); assert.deepEqual(await host.page.$$eval('.dialog .swap', els => els.map(e => e.dataset.id)), ['classic', 'random']); await host.look('swap-duel-menu');
+  await host.press('[data-act="menu"]'); assert.deepEqual(await host.page.$$eval('.dialog .swap', els => els.map(e => e.dataset.id)), ['classic', 'random', 'nonstop']); await host.look('swap-duel-menu');
   await host.press('.swap[data-id="random"]'); let S = await other(old); assert.deepEqual([S.game, S.round, S.names], ['random', 0, ['Ann', 'Bo']]);
   await guest.see('.duel'); await guest.gone('.record.playing'); await duelRound(host, guest); assert.ok((await host.state()).scores.every(n => n > 0));
   // The guest switches back.

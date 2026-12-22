@@ -51,6 +51,9 @@ function skip(S) {
 
 export const ends = S => S.phase === 'reveal' && (S.lives.some(l => l <= 0) || S.round + 1 >= S.tracks.length);
 
+// Who is still to answer after the other one passed: that player gets a few seconds (the shell counts them).
+export const waiting = S => S.phase === 'listen' && S.passed[0] !== S.passed[1] ? S.passed.indexOf(false) : -1;
+
 export function apply(S, p, a) {
   if (a.round !== undefined && a.round !== S.round) return false;        // a late callback that was meant for the song before
   if (p !== 0 && p !== 1) return false;
@@ -157,9 +160,9 @@ export function screen(ctx) {
     else if (!S.heard) mid = html`<b class="ready">Get ready</b><small>${ctx.sound().playing || ctx.sound().starting ? 'Here it comes' : 'Tap the record to play'}</small>`;
     else if (S.picks[p]) mid = html`<div class="locked" data-key="locked${p}"><b>Locked</b><small>Waiting for ${names[o]}</small></div>
       <div class="row older-small"><button class="btn small ghost" data-m="change" data-p="${p}" data-now>Change</button></div>`;
-    else if (S.passed[p]) mid = html`<b class="ready">Passed</b><small>Skips if ${names[o]} passes too</small>
+    else if (S.passed[p]) mid = html`<b class="ready">Passed</b><small>Skips in ${ctx.hurry}</small>
       <div class="row older-small"><button class="btn small ghost" data-m="pass" data-p="${p}" data-now>Undo</button></div>`;
-    else mid = html`<p class="older-ask">${S.picks[o] ? `${names[o]} is locked. Your turn` : S.passed[o] ? `${names[o]} passed. Answer, or pass too` : S.round === 0 ? 'Pick in secret, hide your thumb' : `Worth ${worth(S.streak[p])} ${worth(S.streak[p]) === 1 ? 'point' : 'points'}`}</p>
+    else mid = html`<p class="older-ask">${S.picks[o] ? `${names[o]} is locked. Your turn` : S.passed[o] ? html`${names[o]} passed. ${ctx.hurry} seconds left` : S.round === 0 ? 'Pick in secret, hide your thumb' : `Worth ${worth(S.streak[p])} ${worth(S.streak[p]) === 1 ? 'point' : 'points'}`}</p>
       <div class="older-picks">${['older', 'newer'].map(c => html`<button class="older-pick ${c}" data-m="pick" data-choice="${c}" data-p="${p}" data-now>
         ${raw(arrow(c))}<b>${word[c]}</b><small>than ${S.card}</small></button>`)}</div>
       ${!S.picks[o] && html`<div class="row older-small"><button class="btn small ghost" data-m="pass" data-p="${p}" data-now>${S.passed[o] ? 'Pass too' : 'Pass'}</button></div>`}`;
@@ -170,7 +173,7 @@ export function screen(ctx) {
     <div class="deck older-deck">${parts.menu}
       <div class="older-pair">${card(S.card)}
         ${judged ? html`<div class="older-flip ${quick}" data-key="flip${S.round}">${card(t.year, 'new', r.rel)}</div>`
-          : r ? html`<div class="older-disc">${parts.disc({})}</div>` : parts.record({ small: S.heard ? 'Again' : 'Play', big: '30s', inviting: !S.heard })}</div>
+          : r ? html`<div class="older-disc">${parts.disc({})}</div>` : parts.record({ small: S.heard ? 'Again' : 'Play', inviting: !S.heard })}</div>
       <span class="count">${S.round + 1}</span></div>
     ${!r && parts.trouble({ again: 'play', skip: 'skip' })}</main>`;
 }
@@ -209,7 +212,7 @@ const lockedAt = [0, 0], passedAt = [0, 0];      // when each player last locked
 export const actions = {
   play(ctx) {
     const S = ctx.state, round = S.round;
-    if (S.phase === 'listen') ctx.play(round, 30, { onstart: () => ctx.act(0, { type: 'heard', round }) });
+    if (S.phase === 'listen') ctx.playOn(round, { onstart: () => ctx.act(0, { type: 'heard', round }) });
   },
   pick(ctx, el) {
     const p = Number(el.dataset.p);
@@ -228,6 +231,7 @@ export const actions = {
     if (!undo) passedAt[p] = Date.now();
     if (ctx.state.phase === 'reveal') { ctx.stop(); ctx.sfx('tick'); }
   },
+  timeup(ctx, p) { if (ctx.act(p, { type: 'pass' })) { ctx.stop(); ctx.sfx('tick'); } },
   skip(ctx) { ctx.stop(); ctx.act(0, { type: 'skip' }); },
   // The tap that ends the reveal also starts the next song: sound may only start from a tap.
   next(ctx) {

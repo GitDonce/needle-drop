@@ -101,7 +101,7 @@ export default function ({ test, assert, startMode, Person, signIn, PHONE, TALL,
     S = await start(phone); assert.deepEqual([S.round, S.step >= 1, S.at >= 5], [1, true, true]);
     // A pass can be taken back. Both pass: skipped, nobody scores.
     await phone.press('.cover-pass[data-p="0"]'); await phone.see('.p0.cover-out'); await phone.look('cover passed');
-    assert.match(await phone.text('.p0 .cover-say'), /Skips if Bo passes too/);
+    assert.match(await phone.text('.p0 .cover-say'), /Skips in \d/);
     await phone.wait(500); await phone.press('.cover-pass[data-p="0"]'); await phone.gone('.p0.cover-out');
     await phone.press('.cover-pass[data-p="0"]'); await phone.press('.cover-pass[data-p="1"]'); await phone.see('.cover-reveal'); S = await phone.game();
     assert.deepEqual([S.result.why, S.scores, S.log.at(-1).note], ['skipped', had, 'skipped']);

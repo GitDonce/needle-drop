@@ -11,9 +11,8 @@ export const options = [
     choices: [{ value: 10, label: '10', small: 'quick' }, { value: 15, label: '15', small: 'points' }, { value: 25, label: '25', small: 'long' }] },
 ];
 export const songs = { first: 14, low: 6, more: 8, min: 2 };
-export const CLIP = 30;                       // seconds of a song
 export const STEPS = [4, 6, 8, 12, 24];       // the cover is this many pixels wide, step by step
-export const STEP_SECS = 5;                   // a step lasts this long, so the cover is clear after 25 seconds
+export const STEP_SECS = 5;                   // a step lasts this long, so the cover is clear after 20 seconds. Then the song plays until somebody knows it or both pass
 export const THINK = 6;                       // seconds to pick a title after a slam
 export const points = step => STEPS.length - step;
 
@@ -64,6 +63,9 @@ function lockOut(S, p) {
   return true;
 }
 
+// Who is still to answer after the other one passed: that player gets a few seconds (the shell counts them).
+export const waiting = S => { const p = S.passed.indexOf(false); return S.phase === 'look' && p >= 0 && S.passed[1 - p] && !S.out[p] ? p : -1; };
+
 export function apply(S, p, a, rand = Math.random) {
   if (a.round !== undefined && a.round !== S.round) return false;        // a tap or a callback that was meant for the song before
   if (p !== 0 && p !== 1) return false;
@@ -75,7 +77,7 @@ export function apply(S, p, a, rand = Math.random) {
       return true;
     case 'buzz':
       if (S.phase !== 'look' || out(S, p)) return false;
-      if (Number.isFinite(a.at)) S.at = Math.max(S.at, Math.min(a.at, CLIP));      // where the song froze
+      if (Number.isFinite(a.at)) S.at = Math.max(S.at, a.at);      // where the song froze
       Object.assign(S, { by: p, phase: 'pick', buzz: S.buzz + 1 });
       return true;
     case 'pick':
@@ -88,7 +90,6 @@ export function apply(S, p, a, rand = Math.random) {
       if (S.phase !== 'look' || S.out[p]) return false;
       S.passed[p] = !S.passed[p];
       return out(S, 0) && out(S, 1) ? settle(S, null, S.passed[1 - p] ? 'skipped' : 'nobody') : true;
-    case 'end': return S.phase === 'look' && settle(S, null, 'nobody');                     // the song ran out
     case 'skip': return (S.phase === 'ready' || S.phase === 'look') && settle(S, null, 'skipped');      // the song will not play
     case 'nocover': {                                                    // the picture did not load: on to the next song, without a word
       if (S.phase !== 'ready' || S.art) return false;
@@ -144,9 +145,9 @@ export function screen(ctx) {
     if (S.phase === 'ready') return s.starting ? 'Dropping the needle' : s.warming ? 'Getting Spotify ready' : ctx.local.loading ? 'Getting the cover' : 'Tap the record to play';
     if (S.phase === 'pick') return S.by === p ? 'Which song is it?' : `${other} is picking`;
     if (S.out[p]) return 'Wrong. You sit this one out';
-    if (S.passed[p]) return `Skips if ${other} passes too`;
+    if (S.passed[p]) return html`Skips in ${ctx.hurry}`;
     if (quiet && !s.starting) return 'Tap the record to go on';
-    return S.out[1 - p] ? `${other} is out. Take your time` : S.passed[1 - p] ? `${other} passed` : 'Slam when you know it';
+    return S.out[1 - p] ? `${other} is out. Take your time` : S.passed[1 - p] ? html`${other} passed. ${ctx.hurry} seconds left` : 'Slam when you know it';
   };
   const intro = p => html`<div class="cover-wait" data-key="wait${p}">${S.log.length ? html`<i></i>` : html`<b class="ready">Get ready</b>
     <p>The cover clears up while the song plays. Slam your side when you know it.</p><p>Early is worth more: 5 points down to 1.</p>`}</div>`;
@@ -268,10 +269,7 @@ function begin(ctx) {
     return;
   }
   const from = S.phase === 'look' ? S.at : 0;
-  if (CLIP - from < .5) return void ctx.act(0, { type: 'end', round });
-  ctx.play(round, CLIP - from, { from,
-    onstart: () => { ctx.act(0, { type: 'heard', round }); paint(ctx); },
-    onend: () => { if (ctx.act(0, { type: 'end', round })) { ctx.sfx('reveal'); ctx.say(`Nobody got it. It was ${ctx.state.log.at(-1).title}.`); } } });
+  ctx.playOn(round, { from, onstart: () => { ctx.act(0, { type: 'heard', round }); paint(ctx); } });
 }
 // A player is out. The song goes on for the other one, or it is over.
 function missed(ctx, p) {
@@ -342,6 +340,7 @@ export const actions = {
     if (ctx.state.result.why === 'skipped') ctx.toast('Song skipped');
     ctx.say(`${ctx.state.result.why === 'skipped' ? 'Skipped' : 'Nobody got it'}. It was ${ctx.state.log.at(-1).title}.`);
   },
+  timeup(ctx, p) { if (ctx.act(p, { type: 'pass' })) { ctx.stop(); ctx.sfx('tick'); ctx.say(`Skipped. It was ${ctx.state.log.at(-1).title}.`); } },
   skip(ctx) { ctx.stop(); if (ctx.act(0, { type: 'skip' })) ctx.toast('Song skipped'); },
   // The tap that ends the reveal also starts the next song.
   next(ctx) {
