@@ -1,14 +1,15 @@
 // The rules. State is plain JSON, so it can be saved, restored and sent between phones.
-import { norm, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612221950-aa7e69';
-import { SONGS } from './songs.js?v=202612221950-aa7e69';
+import { norm, titleForms, titleOk, artistOk, showTitle, secondNames } from './match.js?v=202612222007-9f9ee1';
+import { SONGS, GENRES, ANIME } from './songs.js?v=202612222007-9f9ee1';
 
 export const LADDERS = { easy: [5, 10, 15, 20, 30], normal: [2, 5, 10, 20, 30], hard: [1, 2, 4, 8, 16] };
 export const POINTS = [100, 80, 60, 40, 20];   // for the title, and again for the artist
 export const yearPoints = off => off === 0 ? 60 : off <= 1 ? 40 : off <= 3 ? 20 : off <= 5 ? 10 : 0;
 
 // Names a player may mean instead of the right answer.
-const TITLES = [...new Set(SONGS.flatMap(s => titleForms(s.title)))];
-const ARTISTS = [...new Set(SONGS.flatMap(s => s.artists.map(norm)))];
+const LISTED = [...SONGS, ...GENRES.flatMap(g => g.songs)];
+const TITLES = [...new Set(LISTED.flatMap(s => titleForms(s.title)))], ARTISTS = [...new Set(LISTED.flatMap(s => s.artists.map(norm)))];
+const ANIME_TITLES = [...new Set(ANIME.flatMap(s => titleForms(s.title)))], ANIME_NAMES = ANIME.map(s => s.anime.map(norm));
 
 const freshRound = () => ({
   stage: 0, heard: false, turn: null, tried: [], passed: [false, false], done: [false, false],
@@ -30,6 +31,8 @@ const isOpen = (S, p, part) => S.mode === 'shared' ? !has(S, 0, part) && !has(S,
 const complete = (S, p) => !isOpen(S, p, 'title') && !isOpen(S, p, 'artist');
 const note = (S, what) => { S.last = { seq: ++S.seq, ...what }; };
 
+const credit = t => [t.anime?.[0], t.artists.join(', ')].filter(Boolean).join(', ');
+
 function advance(S) {
   const r = S.r;
   if (r.stage + 1 >= S.ladder.length || (complete(S, 0) && complete(S, 1))) { S.phase = 'year'; r.turn = null; return; }
@@ -40,8 +43,10 @@ function advance(S) {
 
 function check(S, p, a) {
   const t = S.tracks[S.round], hits = [], pts = POINTS[S.r.stage];
-  if (isOpen(S, p, 'title') && titleOk(a.title, t.title, TITLES)) hits.push('title');
-  if (isOpen(S, p, 'artist') && artistOk(a.artist, t.artists, ARTISTS)) hits.push('artist');
+  if (isOpen(S, p, 'title') && [t.title, ...(t.alts ?? [])].some(title => titleOk(a.title, title, t.anime ? ANIME_TITLES : TITLES))) hits.push('title');
+  // For an anime song the second answer is the show. Its own other names are no other shows.
+  const others = t.anime ? ANIME_NAMES.filter(names => !names.includes(norm(t.anime[0]))).flat() : ARTISTS;
+  if (isOpen(S, p, 'artist') && artistOk(a.artist, secondNames(t), others)) hits.push('artist');
   for (const h of hits) { S.r.got[p][h] = pts; S.scores[p] += pts; }
   const tried = !!(String(a.title ?? '').trim() || String(a.artist ?? '').trim());
   note(S, { type: hits.length ? 'hit' : tried ? 'miss' : 'pass', p, hits, pts: pts * hits.length });
@@ -55,7 +60,7 @@ function scoreYears(S) {
     S.scores[p] += r.yearPts[p];
   }
   const t = S.tracks[S.round];
-  S.log[S.round] = { title: showTitle(t.title), artist: t.artists.join(', '), year: y,
+  S.log[S.round] = { title: showTitle(t.title), artist: credit(t), year: y,
     pts: [0, 1].map(p => (r.got[p].title ?? 0) + (r.got[p].artist ?? 0) + r.yearPts[p]) };
 }
 
@@ -127,7 +132,7 @@ export function apply(S, p, a) {
       if (S.phase !== 'listen' || r.heard) return false;
       const t = S.tracks[S.round];
       for (const q of [0, 1]) S.scores[q] -= (r.got[q].title ?? 0) + (r.got[q].artist ?? 0);
-      S.log[S.round] = { title: showTitle(t.title), artist: t.artists.join(', '), year: t.year, pts: [0, 0], skipped: true };
+      S.log[S.round] = { title: showTitle(t.title), artist: credit(t), year: t.year, pts: [0, 0], skipped: true };
       nextSong(S); return true;
     }
   }
@@ -145,6 +150,6 @@ export function viewFor(S, me) {
   const { tracks, ...rest } = structuredClone(S);
   const t = tracks[S.round], shown = S.phase === 'reveal' || S.phase === 'over';
   if (!shown && me !== null && rest.r.years[1 - me] !== null) rest.r.years[1 - me] = 'locked';
-  return { ...rest, me, total: tracks.length, clip: t.clip,
-    track: shown ? { title: showTitle(t.title), artists: t.artists, year: t.year, cover: t.cover ?? null, from: t.from ?? null } : null };
+  return { ...rest, me, total: tracks.length, clip: t.clip, anime: !!t.anime,
+    track: shown ? { title: showTitle(t.title), artists: t.artists, year: t.year, cover: t.cover ?? null, from: t.from ?? null, anime: t.anime?.[0] ?? null } : null };
 }

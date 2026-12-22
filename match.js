@@ -66,6 +66,9 @@ export const showTitle = title => {
   return parts.join(' - ');
 };
 
+// What the second answer of a song is: its artist, or for an anime song the show.
+export const secondNames = track => track.anime ?? track.artists;
+
 // `others` are normalised names of other songs (or artists): a guess that is nearer to one of those does not count.
 export function titleOk(guess, title, others = []) {
   const g = norm(guess), best = Math.min(...titleForms(title).map(f => mistakes(g, f)));

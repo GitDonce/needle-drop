@@ -1,5 +1,7 @@
 // Built-in song lists and the pickers that draw from them. No browser APIs, so tests can import it.
-import { norm, titleForms } from './match.js?v=202612221950-aa7e69';
+import { norm, titleForms } from './match.js?v=202612222007-9f9ee1';
+import { GENRES as GENRE_TEXT } from './genres.js?v=202612222007-9f9ee1';
+import { ANIME_TEXT } from './anime.js?v=202612222007-9f9ee1';
 
 // One song per line: year | title | artist; second artist
 // The year is the first release (single or album, whichever came first) of that artist's own recording.
@@ -332,6 +334,15 @@ const parse = (text, extra) => text.split('\n').filter(line => line.trim()).map(
 });
 
 export const SONGS = [...parse(VARIETY), ...parse(HITS, { hits: true })];
+export const GENRES = GENRE_TEXT.map(({ id, name, songs }) => ({ id, name, songs: parse(songs) }));
+
+// anime.js: year | title = other spelling | artist = other spelling; second artist | anime; other name
+// `anime` holds every accepted name of the show, the usual one first. `alts` and `artistAlts` are how Spotify may write them.
+export const ANIME = ANIME_TEXT.split('\n').filter(line => line.trim()).map(line => {
+  const [year, titles, who, shows] = line.split(' | ').map(part => part.trim()), [title, ...alts] = titles.split(' = ');
+  const names = who.split('; ').map(name => name.split(' = '));
+  return { title, alts, artists: names.map(n => n[0]), artistAlts: names.flatMap(n => n.slice(1)), anime: shows.split('; '), year: Number(year) };
+});
 
 // Titles and names made only of symbols normalise to nothing, so those are compared as written.
 const titleKey = title => titleForms(title)[0] ?? title.toLowerCase();
@@ -360,6 +371,18 @@ function freshFirst(songs, avoid, order) {
 
 export function pickHits(n, avoid = new Set()) {
   return freshFirst(SONGS.filter(s => s.hits), avoid, shuffle).slice(0, n);
+}
+
+export const pickAnime = (n, avoid = new Set()) => freshFirst(ANIME, avoid, shuffle).slice(0, n);
+
+// The chosen genres take turns, so each gets its share. A song that belongs to two of them comes once.
+export function pickGenres(n, ids, avoid = new Set()) {
+  const lists = shuffle(GENRES.filter(g => ids.includes(g.id))).map(g => freshFirst(g.songs, avoid, shuffle).reverse()), out = [], had = new Set();
+  while (out.length < n && lists.some(l => l.length)) for (const list of lists) {
+    let song; do song = list.pop(); while (song && had.has(songKey(song)));
+    if (song && out.length < n) { had.add(songKey(song)); out.push(song); }
+  }
+  return out;
 }
 
 // Every round takes one song from each decade in random order, so any first k songs are spread evenly too.

@@ -1,5 +1,5 @@
 // Everything that talks to Spotify (and MusicBrainz for release years). Call init(clientId) before anything else.
-import { norm, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612221950-aa7e69';
+import { norm, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612222007-9f9ee1';
 
 const API = 'https://api.spotify.com/v1';
 const ACCOUNTS = 'https://accounts.spotify.com';
@@ -271,7 +271,7 @@ export function parsePlaylistId(text) {
 }
 
 // ---- finding our own song list on Spotify ----
-const OTHER_VERSION = /\b(live|unplugged|karaoke|tribute|cover|remix|mixed|instrumental|acoustic|demo|sped up|slowed|re-?recorded|taylor.s version)\b/gi;
+const OTHER_VERSION = /\b(live|unplugged|karaoke|tribute|cover|tv size|tv edit|tv version|remix|mixed|instrumental|acoustic|demo|sped up|slowed|re-?recorded|taylor.s version)\b/gi;
 
 const sameSong = (title, names, song) =>
   (titleOk(title, song.title) || titleOk(song.title, title)) && names.some(n => artistOk(n, song.artists));
@@ -286,6 +286,10 @@ const nearTitle = (title, song) => digits(title) === digits(song.title) && (titl
 
 // How far a search result is from the plain studio version. 0 is best, null is a different song.
 function oddness(raw, found, song) {
+  if (song.alts?.length || song.artistAlts?.length) {          // an anime song: Spotify may write it in Japanese or in Latin letters
+    const artists = [...song.artists, ...song.artistAlts], all = [song.title, ...song.alts].map(title => oddness(raw, found, { title, artists })).filter(odd => odd !== null);
+    return all.length ? Math.min(...all) : null;
+  }
   if (!sameArtist(found.artists, song)) return null;
   const exact = titleForms(found.title).some(f => titleForms(song.title).includes(f));
   if (!exact && !nearTitle(found.title, song)) return null;
@@ -297,7 +301,8 @@ async function findSong(song) {
   const clean = s => s.replace(/["():]/g, ' ').replace(/\s+/g, ' ').trim();
   const title = clean(song.title), artist = clean(song.artists[0]);
   const found = [];
-  for (const q of [`track:${title} artist:${artist}`, `${title} ${artist}`]) {
+  const native = song.alts?.length ? [`${clean(song.alts[0])} ${clean(song.artistAlts[0] ?? song.artists[0])}`] : [];
+  for (const q of [`track:${title} artist:${artist}`, `${title} ${artist}`, ...native]) {
     const answer = await api(`/search?${new URLSearchParams({ type: 'track', limit: 5, q })}`);
     for (const raw of answer?.tracks?.items ?? []) {
       const t = toTrack(raw), odd = t && oddness(raw, t, song);
@@ -306,7 +311,7 @@ async function findSong(song) {
     if (found.some(f => f.odd === 0)) break;
   }
   const best = found.sort((a, b) => a.odd - b.odd)[0]?.t;
-  return best ? { ...best, title: song.title, artists: [...song.artists], year: song.year, fixedYear: true } : null;
+  return best ? { ...best, title: song.title, artists: [...song.artists], year: song.year, fixedYear: true, ...(song.anime && { anime: song.anime, alts: song.alts }) } : null;
 }
 
 export async function resolveSongs(entries, wanted) {
