@@ -29,6 +29,7 @@ const allowed = n => n <= 3 ? 0 : n <= 5 ? 1 : n <= 8 ? 2 : n <= 13 ? 3 : Math.f
 const squeeze = s => s.replace(/ /g, '');
 
 // How many mistakes separate a guess from an answer. Infinity when it is no longer a typo.
+export const near = (guess, answer) => mistakes(guess, answer);
 function mistakes(guess, answer) {
   const g = squeeze(guess), a = squeeze(answer);
   if (!g || !a) return Infinity;
