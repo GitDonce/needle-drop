@@ -250,14 +250,21 @@ test('dedupe keeps the oldest release; recently played songs come last', async (
   }
 });
 
-test('most played songs: three ranges, deduped, at most 60', async () => {
-  const p = await page({ routes: { 'GET /me/top/tracks': c => ({ items: Array.from({ length: 50 }, (_, i) => song(c.q.get('time_range') === 'long_term' ? `l${i}` : `m${i}`)) }) } });
-  const top = await p.sp.myTopTracks();
-  assert.deepEqual(p.calls.map(c => c.q.get('time_range')), ['long_term', 'medium_term', 'short_term']);
-  assert.equal(top.length, 60); assert.equal(new Set(ids(top)).size, 60);
+test('a player\'s own songs: the most played from three ranges, then liked songs', async () => {
+  const p = await page({ routes: {
+    'GET /me/top/tracks': c => ({ items: Array.from({ length: 50 }, (_, i) => song(c.q.get('time_range') === 'long_term' ? `l${i}` : `m${i}`)) }),
+    'GET /me/tracks': c => ({ total: 200, items: Array.from({ length: 50 }, (_, i) => ({ track: song(i < 5 ? `l${i}` : `k${Number(c.q.get('offset')) + i}`) })) }) } });
+  const taste = await p.sp.myTaste(), top = taste.filter(t => t.top);
+  assert.deepEqual(p.calls.filter(c => c.q.get('time_range')).map(c => c.q.get('time_range')), ['long_term', 'medium_term', 'short_term']);
+  assert.equal(top.length, 60); assert.equal(taste.length, 150); assert.equal(new Set(ids(taste)).size, 150);
+  assert.ok(ids(taste.slice(60)).every(id => id.startsWith('k')), 'a liked song that is also a top song comes once');
   assert.equal((await p.sp.loadTracks({ type: 'top' }, 200)).length, 100);
   p.routes['GET /me/top/tracks'] = { items: [] };
-  await assert.rejects(p.sp.myTopTracks(), /does not know/);
+  assert.equal((await p.sp.myTaste()).length, 90, 'liked songs are enough');
+  p.routes['GET /me/tracks'] = { total: 0, items: [] };
+  await assert.rejects(p.sp.myTaste(), /does not know/);
+  p.routes['GET /me/top/tracks'] = p.routes['GET /me/tracks'] = reply(403);
+  await assert.rejects(p.sp.myTaste(), e => e.status === 403);
 });
 
 test('playlist list and playlist links', async () => {

@@ -40,7 +40,7 @@ The game remembers your choice. If a song will not start, choose Try again, Chan
 ## Which songs
 
 - **Big hits:** a fixed list of songs known to be among the most streamed. It is not a live chart, because Spotify does not offer one.
-- **Both of you:** songs you both play most, then a fair mix from each of you. Your friend has to be added as a user (step 3) and signs in once on your phone. That sign-in is only used to read their top songs and is not kept. If Spotify shows the wrong account, choose "Not you?".
+- **Both of you:** songs you both like, then a fair mix of the top and liked songs of each of you. Your friend has to be added as a user (step 3, up to five people). On two phones they sign in on their own phone. On one phone they sign in once on yours, and that sign-in is only used to read their songs and is not kept. If Spotify shows the wrong account, choose "Not you?".
 - **By genre:** pick one or more of twelve genres. They take turns.
 - **Anime:** openings, endings and film songs. You name the anime and the song instead of the artist.
 - **Through the years:** songs from 1950 to 2026. Pick one decade, or a first and a last.

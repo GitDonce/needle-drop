@@ -43,7 +43,7 @@ const release = (song, extra = {}) => ({
 const some = (from, n) => SONGS.slice(from, from + n);
 const ACCOUNTS = {
   ann: { top: some(40, 30), liked: some(100, 120), member: true },
-  bo: { top: [...some(60, 10), ...some(200, 20)], liked: some(150, 10), member: true },   // shares ten songs with ann
+  bo: { top: [...some(60, 10), ...some(230, 20)], liked: some(300, 10), member: true },   // shares ten songs with ann
   newbie: { top: [], liked: [], member: true },
   stranger: { top: some(0, 10), liked: [], member: false },
 };
@@ -791,7 +791,7 @@ test('computer and a phone on the Wi-Fi address: Both of you, friend signs in on
   assert.ok(tracks.every(t => t.from === 'both'), 'songs both play come first');
   for (let i = 0; i < 5; i++) {
     await duelRound(host, guest);
-    assert.equal(await guest.text('.from'), 'You both play this');
+    assert.equal(await guest.text('.from'), 'You both like this');
     await host.press('[data-act="next"]'); if (i < 4) await guest.see('.duel');
   }
   await guest.see('.over'); assert.equal((await scores(guest))[0] > 0, true);
@@ -810,7 +810,7 @@ test('two phones, Both of you: the guest signs in on their own phone and plays s
   assert.deepEqual([S.tracks.length, count('both')], [15, 10]); assert.ok(Math.abs(count(0) - count(1)) <= 1, 'the rest is shared fairly');
   await guest.press('.record'); await guest.see('.record.playing');
   assert.equal((await heardClips(guest))[0].start, S.tracks[0].clip.uri);
-  const labels = { both: 'You both play this', 0: "From Ann's most played", 1: "From Bo's most played" };
+  const labels = { both: 'You both like this', 0: "From Ann's songs", 1: "From Bo's songs" };
   for (let i = 0; i < 15; i++) {
     const t = await duelRound(host, guest);
     assert.equal(await host.text('.from'), labels[t.from]);
@@ -818,6 +818,23 @@ test('two phones, Both of you: the guest signs in on their own phone and plays s
   }
   await guest.see('.over'); await host.see('.over');
   assert.deepEqual(await scores(host), await scores(guest));
+});
+
+test('two phones without a server, Both of you: refused first, then top and liked songs from the other phone', async world => {
+  const host = await Person.open(world, PHONE), guest = await Person.open(world, TALL);
+  await host.page.goto(world.hosted); await host.type('#name', 'Ann'); await host.press('[data-mode="duel"]'); await host.press('.card.both');
+  await signIn(host, '.bar [data-act="signin"]', 'ann'); await host.look('taste-setup'); await host.press('[data-act="rounds"][data-n="15"]');
+  const code = await openRoom(host), link = `${world.hosted}?room=${code}`;
+  await guest.page.goto(link); await guest.type('#name', 'Bo'); await guest.press('.sheet .btn.big'); await guest.see('.lobby.guest [data-pool]'); await guest.look('taste-guest');
+  // Spotify does not know this account: both phones say what to do.
+  await signIn(guest, '.sheet [data-act="signin"][data-pool]', 'stranger'); await guest.see('text=Spotify does not know you here yet'); await guest.look('taste-refused');
+  await host.see('text=Spotify refused Bo\'s account'); await host.look('taste-host-refused');
+  await signIn(guest, '.sheet [data-act="signin"][data-slot="other"]', 'bo'); await guest.see('.ok:has-text("top and liked")'); await host.see('text=Bo\'s songs: added'); await host.gone('text=Spotify refused');
+  const pool = await host.page.evaluate(() => JSON.parse(sessionStorage.getItem('nd-session')).guestPool), has = list => list.filter(s => pool.some(t => songKey0(t) === s.title)).length, songKey0 = t => showTitle(t.title);
+  assert.equal(has(ACCOUNTS.bo.top), ACCOUNTS.bo.top.length); assert.equal(has(ACCOUNTS.bo.liked), ACCOUNTS.bo.liked.length); assert.equal(pool.filter(t => t.top).length, ACCOUNTS.bo.top.length);
+  await host.press('[data-act="start"]:not([disabled])'); await guest.see('.duel'); const S = await host.state(), from = k => S.tracks.filter(t => t.from === k).length;
+  assert.equal(S.tracks.length, 15); assert.ok(from('both') >= 10, 'songs you both have come first');
+  await host.press('.record'); await guest.see('.record.playing');
 });
 
 test('one phone, by genre: only those songs', async world => {
@@ -911,7 +928,7 @@ test('one phone, Both of you: second sign-in', async world => {
   await phone.press('[data-act="rounds"][data-n="15"]'); await phone.press('[data-id="hard"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
   const { tracks } = await phone.state(), count = from => tracks.filter(t => t.from === from).length;
   assert.equal(count('both'), 10); assert.ok(Math.abs(count(0) - count(1)) <= 1);
-  const labels = { both: 'You both play this', 0: "From Ann's most played", 1: "From Bo's most played" };
+  const labels = { both: 'You both like this', 0: "From Ann's songs", 1: "From Bo's songs" };
   for (let i = 0; i < 15; i++) {
     const t = await sharedRound(phone, i % 2);
     assert.equal(await phone.text('.from'), labels[t.from]); assert.ok(artistOk(await phone.text('.answer-text p'), [t.artists.join(', ')]));
