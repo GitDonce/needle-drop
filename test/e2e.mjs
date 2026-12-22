@@ -160,12 +160,14 @@ class FakeSpotify {
 
 let browser, shots = 0;
 class Person {
-  static async open(world, device) {
+  static async open(world, device, { auto = false, voice = false } = {}) {
     const me = new Person();
     me.touch = !!device.hasTouch; me.errors = world.errors;
     me.context = await browser.newContext({ ...device, permissions: ['clipboard-write'] });
     world.contexts.push(me.context);
     await me.context.route(url => !world.isLocal(url), route => world.spotify.handle(route).catch(e => world.errors.push(`fake Spotify: ${e.stack}`)));
+    // Most tests press every button themselves. The ones about voice and auto play switch those on.
+    await me.context.addInitScript(([auto, voice]) => { try { if (!auto) localStorage.setItem('nd-auto', 'false'); if (!voice) localStorage.setItem('nd-voice', 'false'); } catch { /* sandboxed */ } }, [auto, voice]);
     me.page = await me.context.newPage();
     me.page.setDefaultTimeout(8000);
     me.page.on('pageerror', e => world.errors.push(`page error: ${e.stack}`));
@@ -187,6 +189,7 @@ class Person {
   until(check, arg) { return this.page.waitForFunction(check, arg); }
   // Nothing sticks out sideways, and everything that can be tapped is big enough for a thumb.
   async look(name) {
+    if (await this.has('.answer')) await this.wait(400);      // it slides in
     const bad = await this.page.evaluate(() => {
       const out = [];
       if (document.documentElement.scrollWidth > innerWidth) out.push(`page is ${document.documentElement.scrollWidth}px wide in ${innerWidth}px`);
@@ -194,8 +197,8 @@ class Person {
         const r = el.getBoundingClientRect(), what = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30) || el.id;
         if (!r.width) continue;
         if (r.left < -1 || r.right > innerWidth + 1) out.push(`"${what}" sticks out sideways`);
-        if (Math.min(el.offsetWidth, el.offsetHeight) < 44) out.push(`"${what}" is only ${el.offsetWidth}x${el.offsetHeight}`);
-        if (el.closest('.table') && (r.top < -1 || r.bottom > innerHeight + 1)) out.push(`"${what}" is cut off`);
+        if (Math.min(el.offsetWidth / (el.matches('.key') ? .68 : 1), el.offsetHeight / (el.matches('.key') ? .85 : 1)) < 44) out.push(`"${what}" is only ${el.offsetWidth}x${el.offsetHeight}`);
+        if (el.closest('.table, .answer') && (r.top < -1 || r.bottom > innerHeight + 1)) out.push(`"${what}" is cut off`);
       }
       return out;
     });
@@ -230,7 +233,7 @@ async function sharedRound(phone, who, off = [0, 2]) {
   await phone.see('#g-title'); await phone.wait(400);
   const S = await phone.state(), t = S.tracks[S.round];
   await phone.type('#g-title', typo(showTitle(t.title))); await phone.type('#g-artist', typo(t.artists[0]));
-  await phone.press('.paper .btn.big');
+  await phone.press('.lock');
   await sharedYears(phone, off);
   return t;
 }
@@ -318,11 +321,11 @@ test('one phone, demo tunes: typos, steal, longer clip, year, reload, play again
   assert.ok(await phone.page.locator('[data-act="buzz"]').first().isDisabled(), 'no buzzing before the music');
   await phone.press('.record'); await phone.see('.half.live'); await phone.look('buzz');
   await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0'); await phone.wait(400); await phone.look('answer');
-  await phone.type('#g-title', typo(t.title)); await phone.type('#g-artist', 'Zzz Top Hat'); await phone.press('.paper .btn.big');
+  await phone.type('#g-title', typo(t.title)); await phone.type('#g-artist', 'Zzz Top Hat'); await phone.press('.lock');
   await phone.see('.answer.p1');
   assert.equal(await phone.text('.answer h1'), '<b>Bo</b>', 'names are text, never markup');
   assert.ok(!await phone.has('#g-title') && await phone.has('.found.p0'), 'the found title cannot be guessed again');
-  await phone.type('#g-artist', typo(t.artists[0])); await phone.press('.paper .btn.big');
+  await phone.type('#g-artist', typo(t.artists[0])); await phone.press('.lock');
   assert.deepEqual((await phone.state()).scores, [100, 100]);
   await phone.see('.years .dial'); await phone.look('years');
   await sharedYears(phone, [0, 1]); await phone.wait(1300); await phone.look('reveal');
@@ -338,7 +341,7 @@ test('one phone, demo tunes: typos, steal, longer clip, year, reload, play again
   // Song 2: both miss, then a longer clip is worth less. A reload in the middle keeps everything.
   t = (await phone.state()).tracks[1];
   await phone.press('.record'); await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="1"]'); await phone.see('.answer.p1'); await phone.wait(400);
-  await phone.type('#g-title', 'Totally Wrong'); await phone.press('.paper .btn.big');
+  await phone.type('#g-title', 'Totally Wrong'); await phone.press('.lock');
   await phone.see('.answer.p0'); await phone.press('[data-act="pass"]'); await phone.see('.table');
   assert.equal((await phone.state()).r.stage, 1);
   await phone.page.reload(); await phone.see('.table');
@@ -346,7 +349,7 @@ test('one phone, demo tunes: typos, steal, longer clip, year, reload, play again
   await phone.press('.record'); await phone.see('.half.live'); await phone.press('[data-act="more"]'); await phone.see('.half.live');
   assert.equal((await phone.state()).r.stage, 2, '"More" moves on and plays by itself');
   await phone.press('[data-act="buzz"][data-p="1"]'); await phone.see('.answer.p1'); await phone.wait(400);
-  await phone.type('#g-title', typo(t.title)); await phone.type('#g-artist', t.artists[0].split(' ').at(-1)); await phone.press('.paper .btn.big');
+  await phone.type('#g-title', typo(t.title)); await phone.type('#g-artist', t.artists[0].split(' ').at(-1)); await phone.press('.lock');
   await sharedYears(phone, [2, 0]);
   assert.deepEqual((await phone.state()).scores, [180, 320]);
   await next(phone);
@@ -415,18 +418,18 @@ test('double taps count once, also on two phones', { clientId: '' }, async world
   await phone.press('.record'); await phone.see('.half.live'); await phone.twice('[data-act="more"]'); await phone.wait(300);
   assert.equal((await phone.state()).r.stage, 1, '"More" moves on by one clip');
   await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="1"]'); await phone.see('.answer.p1'); await phone.wait(500);
-  await phone.twice('[data-act="pass"]', 300); await phone.wait(300);
+  await phone.type('#g-title', 'Totally Wrong'); await phone.twice('.lock', 300); await phone.wait(300);
   let S = await phone.state();
   assert.deepEqual([S.phase, S.r.turn, S.r.tried], ['answer', 0, [1]], 'the opponent still has the steal');
-  await phone.wait(900); await phone.type('#g-title', S.tracks[0].title); await phone.type('#g-artist', S.tracks[0].artists[0]); await phone.press('.paper .btn.big');
+  await phone.wait(900); await phone.type('#g-title', S.tracks[0].title); await phone.type('#g-artist', S.tracks[0].artists[0]); await phone.press('.lock');
   await phone.press('[data-act="year"][data-p="1"]'); await phone.twice('[data-act="year"][data-p="0"]'); await phone.wait(300);
   S = await phone.state(); assert.deepEqual([S.round, S.phase], [0, 'reveal'], 'the answer is not skipped');
 
   // The countdown runs out just before the tap lands.
-  await next(phone); await phone.press('.record'); await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0');
+  await next(phone); await phone.press('.record'); await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0'); await phone.type('#g-title', 'Totally Wrong');
   await phone.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 44_000; });
   await phone.page.waitForFunction(() => document.querySelector('.answer.p1'));
-  await phone.twice('.paper .btn.big'); S = await phone.state(); assert.deepEqual([S.phase, S.r.turn], ['answer', 1]);
+  await phone.twice('.lock'); S = await phone.state(); assert.deepEqual([S.phase, S.r.turn], ['answer', 1]);
 
   const host = await Person.open(world, PHONE), guest = await Person.open(world, PHONE);
   await host.page.goto(world.origin); await host.type('#name', 'Ann'); await host.press('[data-mode="duel"]'); await host.press('.card.demo');
@@ -464,9 +467,73 @@ test('one phone: clips carry on, and two passes skip the song', async world => {
   await phone.gone('.flash'); const cut = S.tracks[1].clip.uri;
   await phone.press('.record'); await phone.see('.half.live'); await phone.wait(500); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0'); await phone.wait(500);
   const stopped = (await sdkLog()).at(-1).pausedAt / 1000; assert.ok(stopped < 1.9, `cut at ${stopped}`);
-  await phone.type('#g-title', 'Totally Wrong'); await phone.press('.paper .btn.big'); await phone.see('.answer.p1'); await phone.gone('.flash');
-  await phone.type('#g-title', 'Wrong as well'); await phone.press('.paper .btn.big'); await phone.see('.table'); await phone.gone('.flash');
+  await phone.type('#g-title', 'Totally Wrong'); await phone.press('.lock'); await phone.see('.answer.p1'); await phone.gone('.flash');
+  await phone.type('#g-title', 'Wrong as well'); await phone.press('.lock'); await phone.see('.table'); await phone.gone('.flash');
   await phone.look('play-on'); await wholeClip(phone); checkClips(await sdkLog(), cut, 5, stopped);
+});
+
+const FAKE_EAR = () => {
+  window.__ears = [];
+  window.SpeechRecognition = window.webkitSpeechRecognition = class {
+    start() { if (window.__deaf) return setTimeout(() => this.onerror({ error: 'not-allowed' }), 20); window.__ears.push(this); this.tapped = navigator.userActivation.isActive; }
+    abort() { this.gone = true; setTimeout(() => this.onend?.(), 5); }
+  };
+  window.__say = (text, isFinal = true) => { const ear = window.__ears.findLast(e => !e.gone); ear.onresult({ results: [Object.assign([{ transcript: text }], { isFinal })] }); };
+};
+test('one phone: buzz and say it, songs start by themselves, the far player gets the screen turned', async world => {
+  const phone = await Person.open(world, PHONE, { auto: true, voice: true });
+  await phone.context.addInitScript(FAKE_EAR);
+  const say = (...a) => phone.page.evaluate(x => window.__say(...x), a), turned = () => phone.page.$eval('.answer', el => getComputedStyle(el).rotate);
+  const tap = async word => { for (const c of word) await phone.press(c === ' ' ? '.key.space' : `.key[data-char="${c}"]`); };
+  await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await signIn(phone, '.bar [data-act="signin"]', 'ann');
+  await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-id="easy"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
+
+  // The far player buzzes and says both: no typing and no button.
+  await phone.press('.record'); await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="1"]'); await phone.see('.answer.p1 .ear'); await phone.wait(400);
+  assert.equal(await turned(), '180deg'); await phone.look('listening');
+  assert.equal(await phone.page.evaluate(() => window.__ears[0].tapped), true, 'the microphone opens within the tap');
+  let S = await phone.state(), t = S.tracks[0];
+  await say(`${showTitle(t.title)}`, false); await phone.see('.status:has-text("Listening")');
+  await say(`${showTitle(t.title)} by ${t.artists[0]}`); await phone.see('.lock.soon'); await phone.look('locking');
+  await phone.see('.years .dial'); assert.deepEqual((await phone.state()).scores, [0, 200]);
+  await sharedYears(phone, [0, 0]); await next(phone);
+
+  // The next song starts by itself. The near player says only the artist, is asked for the song, and stays silent.
+  await phone.see('.record.playing'); await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0 .ear');
+  assert.equal(await turned(), 'none');
+  S = await phone.state(); t = S.tracks[1];
+  await say(t.artists[0]); await phone.see('.status:has-text("And the song?")');
+  await phone.page.evaluate(() => window.__ears.at(-1).onerror({ error: 'no-speech' })); await phone.see('.lock.soon');
+
+  // The other one steals by typing a few letters on the turned keys. A key stops the listening.
+  await phone.see('.answer.p1'); await phone.gone('.flash'); await phone.see('.answer.p1 .ear');
+  const word = norm(showTitle(t.title)).replace(/[^a-z ].*$/, '').slice(0, 7);
+  await tap(word); assert.ok(!await phone.has('.ear')); assert.equal(await phone.page.inputValue('#g-title'), word);
+  await phone.look('suggestions'); await phone.press('.key[data-char="del"]'); assert.equal(await phone.page.inputValue('#g-title'), word.slice(0, -1)); await tap(word.at(-1));
+  await phone.press(`.pick[data-name="${showTitle(t.title).replace(/"/g, '\\"')}"]`);
+  await phone.see('.years .dial'); S = await phone.state(); assert.equal(S.r.got[1].title, 100, 'picking the last open answer locks it in');
+  await sharedYears(phone, [0, 0]); await next(phone);
+
+  // Both buzz and take it back: the same clip carries on where the buzz cut it. Nothing is skipped.
+  await phone.see('.half.live'); const { uri } = (await phone.state()).tracks[2].clip; let cutAt = 0;
+  for (const p of [0, 1]) {
+    await phone.wait(300); await phone.press(`[data-act="buzz"][data-p="${p}"]`); await phone.see(`.answer.p${p} .ear`); await phone.wait(500);
+    const at = (await heardClips(phone)).findLast(e => e.pausedAt).pausedAt / 1000; assert.ok(at > cutAt && at < 4.4, `cut at ${at}`); cutAt = at;
+    if (p) await say('pass'); else await phone.press('.answer [data-act="pass"]:has-text("Cancel")');
+    await phone.see('.half.live'); await phone.see('.record.playing');
+    const from = (await heardClips(phone)).findLast(e => e.start === uri).from / 1000; assert.ok(Math.abs(from - cutAt) < .3, `went on at ${from}, cut at ${cutAt}`);
+  }
+  await phone.see('.record:not(.playing):not(.starting)'); checkClips((await heardClips(phone)).slice(-2), uri, 5, cutAt);
+  S = await phone.state(); assert.deepEqual([S.round, S.r.stage, S.phase], [2, 0, 'listen']);
+  await phone.press('[data-act="giveup"][data-p="0"]'); await phone.press('[data-act="giveup"][data-p="1"]'); await phone.see('.flash:has-text("Skipped")');
+  await phone.see('.record.playing'); assert.equal((await phone.state()).round, 3);
+
+  // Without a microphone the keys are there, and a typo still counts. A wrong pair plays on by itself.
+  await phone.page.evaluate(() => { window.__deaf = true; });
+  await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.status:has-text("microphone is off")'); await phone.look('no-microphone');
+  await tap('zzz'); await phone.press('.lock'); await phone.see('.answer.p1'); await phone.gone('.flash'); await phone.press('[data-act="pass"]');
+  await phone.see('.table'); await phone.see('.record.playing'); assert.equal((await phone.state()).r.stage, 1);
+  await phone.press('[data-act="menu"]'); await phone.look('menu'); await phone.press('[data-act="usevoice"]'); await phone.see('[data-act="usevoice"]:has-text("off")');
 });
 
 test('static host in a subfolder: sign in and play a full game on one phone', async world => {

@@ -200,7 +200,16 @@ function usable(entries) {
     const key = songKey(t), seen = songs.get(key);
     if (!seen || t.year < seen.year) songs.set(key, t);
   }
+  noteKnown([...songs.values()]);
   return [...songs.values()];
+}
+
+// Names from the players' own music, to suggest while they type.
+const MAX_KNOWN = 800;
+export const knownSongs = () => { const k = store.get('known'); return Array.isArray(k) ? k.map(([title, ...artists]) => ({ title, artists })) : []; };
+function noteKnown(songs) {
+  const all = new Map([...knownSongs(), ...songs].map(s => [`${s.title}|${s.artists[0]}`, [s.title, ...s.artists]]));
+  store.set('known', [...all.values()].slice(-MAX_KNOWN));
 }
 
 const pageOf = (path, page) => `${path}?limit=${PAGE}&offset=${page * PAGE}`;
@@ -433,14 +442,18 @@ function makePlayer(how) {
       }
     });
 
-    let state = null, before = null, nudged = false, asked = 0;
+    let state = null, before = null, nudged = false, asked = 0, ready = !how.settle;
     while (alive()) {
       const left = sentAt + how.limit - Date.now();
       if (left <= 0) throw oops(how.failed);
       asked = Date.now();
       state = await within(how.state().catch(err => { if (err.status === 401 || err.status === 403) throw err; return null; }), left, null);
       if (!alive()) return;
-      if (state?.playing && hasBegun(state, before, Date.now() - sentAt)) break;
+      // "Playing" can still mean loading in silence. Only a position that moves is music.
+      if (state?.playing && hasBegun(state, before, Date.now() - sentAt) && (!how.settle || moving(state, before))) {
+        if (ready || !await how.settle(uri, from, alive)) break;
+        ready = true; state = null; nudged = false;
+      }
       before = state;
       if (!nudged && Date.now() - sentAt >= 2500) { nudged = true; Promise.resolve(how.nudge?.()).catch(() => {}); }
       await sleep(how.every);
@@ -451,11 +464,23 @@ function makePlayer(how) {
     last = { asked: uri, actual: state.uri };
     remember(uri);
     const played = state.position - from * 1000 + (Date.now() - asked) / 2;
-    timer = setTimeout(async () => {
+    const startedAt = Date.now(), wait = left => { timer = setTimeout(finish, Math.max(0, left - how.latency)); };
+    // The clip ends when that much music has played. If the song stalled on the way, it gets the missing time back.
+    async function finish() {
+      const look = Date.now(), s = await within(how.state().catch(() => null), 400, null);
+      if (!alive()) return;
+      const left = s?.playing ? (from + secs) * 1000 - s.position - (Date.now() - look) / 2 : 0;
+      if (left > how.latency + 120 && left <= secs * 1000 && Date.now() - startedAt < secs * 1000 + 6000) return wait(left);
       await hush(mine);
       if (alive()) onend?.();
-    }, Math.max(0, secs * 1000 - played - how.latency));
+    }
+    if (how.settle) wait(secs * 1000 - played);
+    else timer = setTimeout(async () => { await hush(mine); if (alive()) onend?.(); }, Math.max(0, secs * 1000 - played - how.latency));
     onstart?.();
+
+    function moving(s, before) {
+      return !!before?.playing && before.uri === s.uri && s.position > before.position;
+    }
 
     function hasBegun(s, before, elapsed) {
       const past = s.position - from * 1000, onTime = past <= elapsed + 500 && past >= -1000;
@@ -517,7 +542,7 @@ const TRY_APP = 'Try again, or choose the Spotify app as the place where sound p
 
 function closeSdk(err = null) {
   const old = sdk.player;
-  sdk.player = sdk.id = null; sdk.error = err;
+  sdk.player = sdk.id = sdk.loaded = null; sdk.error = err;
   sdk.onFail?.(err ?? oops(SIGN_IN, 401));
   try { old?.disconnect(); } catch { /* already gone */ }
 }
@@ -573,13 +598,34 @@ function touchSdk() {
   try { Promise.resolve(sdk.player?.activateElement?.()).catch(() => {}); } catch { /* not needed here */ }
 }
 
+// iPhones ignore the volume a page asks for.
+const fixedVolume = () => /iP(hone|ad|od)/.test(navigator.userAgent ?? '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const volume = async v => { try { await within(Promise.resolve(sdk.player?.setVolume?.(v)), 800); } catch { /* keeps its volume */ } };
+
+// Without control over the volume only the very first song runs in, because that one is always slow to load.
+const runsIn = uri => sdk.loaded !== uri && !!sdk.player?.seek && !(fixedVolume() && sdk.loaded);
+
 const inBrowser = makePlayer({
   every: 100, limit: 7000, latency: 0,
   failed: `The song did not start in this browser. ${TRY_APP}`,
   prepare: openSdk,
   touch: touchSdk,
   nudge: () => sdk.player?.resume(),
+  // The first moments of a new song can stutter or stay silent while it loads. So a new song runs in for a blink, unheard
+  // where the volume can be changed, and then starts again cleanly from the right spot. True if it did.
+  async settle(uri, from, alive) {
+    const { player } = sdk;
+    if (!runsIn(uri)) return false;
+    await sleep(120);
+    for (const step of [() => player.pause(), () => player.seek(Math.round(from * 1000)), () => volume(1), () => player.resume()]) {
+      if (!alive()) return true;
+      try { await within(Promise.resolve(step()), 1500); } catch { /* plays on as it is */ }
+    }
+    sdk.loaded = uri;
+    return true;
+  },
   async send(uri, opts) {
+    await volume(runsIn(uri) && !fixedVolume() ? 0 : 1);
     try { await playCommand(sdk.id, uri, opts); } catch (err) {
       if (err.status !== 404 && !(err.status >= 500)) throw err;
       await sleep(800);                    // a brand new device can take a moment to be known
@@ -587,7 +633,7 @@ const inBrowser = makePlayer({
       await playCommand(sdk.id, uri, opts);
     }
   },
-  async pause() { await sdk.player?.pause(); },
+  async pause() { await sdk.player?.pause(); await volume(1); },
   async state() {
     if (sdk.error) throw sdk.error;
     const s = await sdk.player?.getCurrentState();

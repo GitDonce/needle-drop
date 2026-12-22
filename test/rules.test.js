@@ -96,6 +96,16 @@ test('the other phone is not sent the answer or the rival year early', () => {
   assert.equal(setYear(S, 0, 1999), true); S.phase = 'reveal'; assert.equal(setYear(S, 0, 1998), false);
 });
 
+test('shared phone: a buzz can be taken back, by both, and the same clip goes on', () => {
+  const S = game('shared'), a = (p, x) => apply(S, p, { round: S.round, ...x });
+  a(0, { type: 'heard' });
+  for (const p of [0, 1, 0]) {
+    a(p, { type: 'buzz' }); assert.equal(a(p, { type: 'guess', title: ' ', artist: '' }), true);
+    assert.deepEqual([S.round, S.phase, S.r.stage, S.r.heard, S.r.turn, S.r.tried, S.r.passed, S.last.type], [0, 'listen', 0, true, null, [], [false, false], 'cancel']);
+  }
+  a(1, { type: 'buzz' }); a(1, { type: 'guess', title: 'yellow' }); assert.equal(S.scores[1], 100, 'worth as much as before');
+});
+
 test('shared phone: when both pass on the same clip the song is skipped', () => {
   const S = game('shared'), a = (p, x) => apply(S, p, { round: S.round, ...x });
   assert.equal(a(0, { type: 'giveup' }), false, 'not before the music');
@@ -106,10 +116,10 @@ test('shared phone: when both pass on the same clip the song is skipped', () => 
   assert.deepEqual([S.round, S.r.stage, S.r.passed], [0, 1, [false, false]], 'one pass and one miss: a longer clip');
   a(0, { type: 'heard' }); a(1, { type: 'giveup' }); a(0, { type: 'giveup' });
   assert.deepEqual([S.round, S.phase, S.last.type, S.last.title], [1, 'listen', 'skipped', 'Yellow']);
-  // Buzz, then Pass on the answer screen, counts as well. Points already won stay.
+  // Points already won stay.
   a(0, { type: 'heard' }); a(0, { type: 'buzz' }); a(0, { type: 'guess', title: 'halo' }); a(1, { type: 'guess' });
   assert.deepEqual([S.round, S.r.stage], [1, 1]);
-  a(0, { type: 'heard' }); a(0, { type: 'buzz' }); a(0, { type: 'guess' }); a(1, { type: 'guess' });
+  a(0, { type: 'heard' }); a(0, { type: 'giveup' }); a(1, { type: 'giveup' });
   assert.deepEqual([S.phase, S.scores], ['over', [100, 0]]);
   assert.deepEqual(S.log.map(s => [s.pts, s.skipped]), [[[0, 0], true], [[100, 0], true]]);
 });

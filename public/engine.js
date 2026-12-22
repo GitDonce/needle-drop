@@ -96,10 +96,12 @@ export function apply(S, p, a) {
     case 'guess':
       if (shared) {
         if (S.phase !== 'answer' || r.turn !== p) return false;
+        // Nothing guessed right after a buzz takes the buzz back: the same clip goes on, and both can still buzz.
+        if (!r.tried.length && !String(a.title ?? '').trim() && !String(a.artist ?? '').trim()) {
+          S.phase = 'listen'; r.turn = null; note(S, { type: 'cancel', p }); return true;
+        }
         check(S, p, a); r.tried.push(p);
-        if (S.last.type === 'pass') r.passed[p] = true;
         if (complete(S, p)) S.phase = 'year', r.turn = null;
-        else if (r.passed[0] && r.passed[1]) passSong(S);
         else if (!r.tried.includes(1 - p) && !r.passed[1 - p]) r.turn = 1 - p;   // the other player may steal what is left
         else advance(S);
       } else {

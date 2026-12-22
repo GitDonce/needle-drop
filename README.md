@@ -56,7 +56,9 @@ The game remembers your choice. If a song will not start, choose Try again, Chan
 - **Clips:** the times are how much of the song you have heard in total. Each clip carries on where the last one stopped. Tap the record again to hear everything so far from the beginning.
 - **Year:** exact 60, one year off 40, up to three off 20, up to five off 10.
 - **Two phones:** you both guess at every clip, and both can score.
-- **One phone:** buzz first and answer within 45 seconds. If you miss something, the other player can steal it. If you both pass, the song is skipped.
+- **One phone:** buzz first and answer within 45 seconds. If you miss something, the other player can steal it. If you buzzed too early, Cancel takes it back and the song plays on. If you both press Pass while listening, the song is skipped.
+
+Answer by voice (the phone's own speech recognition, from Apple or Google), or type a few letters and pick a suggestion. When the far player answers, the screen turns to them.
 - Typos are fine. One of title or artist is enough to score.
 - If a year is wrong, fix it with "Wrong year?" after the answer. The points follow.
 

@@ -466,7 +466,7 @@ test('device list hides devices that cannot be controlled', async () => {
 });
 
 // A pretend Web Playback SDK on top of the same speaker.
-async function browser({ lag, scriptFails = 0 } = {}) {
+async function browser({ lag, scriptFails = 0, full = false } = {}) {
   const box = fakeSpeaker({ lag }), sdk = { made: [], ids: 0, order: [], resumes: 0, autoReady: true, scripts: 0 };
   class Player {
     constructor(options) { this.options = options; this.on = {}; sdk.made.push(this); }
@@ -477,6 +477,15 @@ async function browser({ lag, scriptFails = 0 } = {}) {
     async resume() { sdk.resumes++; sdk.onResume?.(); }
     activateElement() { sdk.order.push('activate'); return Promise.resolve(); }
     async getCurrentState() { return box.uri ? { paused: !box.playing(), loading: false, position: box.position(), track_window: { current_track: { uri: sdk.swap?.[box.uri] ?? box.uri } } } : null; }
+  }
+  // The real player can also seek and change its volume. `full` notes what a listener hears.
+  if (full) {
+    sdk.volume = 1; sdk.audible = [];
+    Object.assign(Player.prototype, {
+      async seek(ms) { box.held = ms; if (box.since !== null) box.since = Date.now(); },
+      async setVolume(v) { sdk.volume = v; },
+      async resume() { sdk.resumes++; if (box.since === null && box.uri) { box.since = Date.now(); sdk.audible.push({ from: box.held, volume: sdk.volume }); } },
+    });
   }
   delete globalThis.Spotify;
   globalThis.document = {
@@ -506,6 +515,25 @@ test('browser: connects once, wakes audio inside the tap, plays for the asked ti
   sdk.made[0].on.ready({ device_id: 'web9' });
   player.play(clipOf('b'), 1, l.on); await run(2000);
   assert.equal(to('/me/player/play')[1].q.get('device_id'), 'web9', 'follows a new device id');
+});
+
+test('browser: a new song runs in unheard, then starts cleanly from the right spot', async t => {
+  const run = clock(t), { player, box, sdk } = await browser({ full: true }), l = log();
+  player.play(clipOf('a'), 2, l.on); await run(600); assert.equal(sdk.volume, 0 + (sdk.audible.length ? 1 : 0));
+  await run(4000);
+  assert.deepEqual([l.seen, sdk.audible, sdk.volume], [['start', 'end'], [{ from: 0, volume: 1 }], 1]);
+  assert.ok(Math.abs(box.heard.at(-1) - 2000) <= 150, `heard ${box.heard.at(-1)} ms`);
+  player.play(clipOf('a'), 3, { ...l.on, from: 2 }); await run(4500);
+  assert.equal(sdk.audible.length, 1, 'a song that is loaded just carries on'); assert.ok(Math.abs(box.heard.at(-1) - 5000) <= 150);
+  player.play(clipOf('b'), 2, l.on); await run(420); player.stop(); await run(6000);
+  assert.deepEqual([box.playing(), sdk.volume], [false, 1], 'stopped while running in: silent, and not muted for the next song');
+});
+
+test('browser: a clip that stalls gets the missing time back', async t => {
+  const run = clock(t), { player, box } = await browser({ full: true }), l = log();
+  player.play(clipOf('a'), 2, l.on); await run(1200); assert.deepEqual(l.seen, ['start']);
+  box.since += 900; await run(900); assert.deepEqual(l.seen, ['start']); await run(1500);
+  assert.deepEqual(l.seen, ['start', 'end']); assert.ok(Math.abs(box.heard.at(-1) - 2000) <= 150, `heard ${box.heard.at(-1)} ms`);
 });
 
 test('browser: a swapped release of the song still counts, also when replayed', async t => {
