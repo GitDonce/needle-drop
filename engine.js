@@ -1,6 +1,6 @@
 // The rules. State is plain JSON, so it can be saved, restored and sent between phones.
-import { norm, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612221918-6f83e4';
-import { SONGS } from './songs.js?v=202612221918-6f83e4';
+import { norm, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612221924-42256c';
+import { SONGS } from './songs.js?v=202612221924-42256c';
 
 export const LADDERS = { easy: [5, 10, 15, 20, 30], normal: [2, 5, 10, 20, 30], hard: [1, 2, 4, 8, 16] };
 export const POINTS = [100, 80, 60, 40, 20];   // for the title, and again for the artist
@@ -64,14 +64,6 @@ function nextSong(S) {
   S.round++; S.r = freshRound(); S.phase = 'listen';
 }
 
-// Both players passed on the same clip: on to the next song. Points already won for this one stay.
-function passSong(S) {
-  const t = S.tracks[S.round], title = showTitle(t.title), artist = t.artists.join(', ');
-  S.log[S.round] = { title, artist, year: t.year, pts: [0, 1].map(p => (S.r.got[p].title ?? 0) + (S.r.got[p].artist ?? 0)), skipped: true };
-  note(S, { type: 'skipped', title, artist });
-  nextSong(S);
-}
-
 // Applies one player's action. Returns false if it does not fit the current state (late or double taps).
 export function apply(S, p, a) {
   const r = S.r;
@@ -88,7 +80,7 @@ export function apply(S, p, a) {
     case 'giveup':   // a second tap takes it back
       if (!shared || S.phase !== 'listen' || !r.heard) return false;
       r.passed[p] = !r.passed[p];
-      if (r.passed[0] && r.passed[1]) passSong(S);
+      if (r.passed[0] && r.passed[1]) { S.phase = 'year'; note(S, { type: 'gaveup' }); }   // nobody knows it: on to the year
       return true;
     case 'more': {
       if (!shared || S.phase !== 'listen' || !r.heard) return false;
