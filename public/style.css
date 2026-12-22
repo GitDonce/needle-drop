@@ -244,6 +244,7 @@ section > .btn.small { margin: 10px 0; }
 .key.wide { flex: 1 1 0; font-size: 16px; } .key.widest { flex: 3 1 0; font-size: 15px; } .key.space { flex: 0 1 64%; font-size: 15px; }
 .paper .row { gap: 8px; } .paper .row .btn { padding: 8px 10px; min-height: 50px; } .paper .row .lock { flex: 1.7; }
 .speak { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.speak.ask { background: var(--yellow); color: var(--ink); }
 .lock.soon { background: linear-gradient(90deg, #c23a1e 50%, var(--ink) 50%) 100% 0 / 200% 100%; animation: fill 1.7s linear both; }
 @keyframes fill { to { background-position: 0 0; } }
 .answer.own { height: auto; min-height: 100dvh; } .answer.own header { flex: none; }

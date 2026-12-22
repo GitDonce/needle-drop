@@ -169,14 +169,14 @@ class FakeSpotify {
 
 let browser, shots = 0;
 class Person {
-  static async open(world, device, { auto = false, voice = false } = {}) {
+  static async open(world, device, { auto = false } = {}) {
     const me = new Person();
     me.touch = !!device.hasTouch; me.errors = world.errors;
     me.context = await browser.newContext({ ...device, permissions: ['clipboard-write'] });
     world.contexts.push(me.context);
     await me.context.route(url => !world.isLocal(url), route => world.spotify.handle(route).catch(e => world.errors.push(`fake Spotify: ${e.stack}`)));
-    // Most tests press every button themselves. The ones about voice and auto play switch those on.
-    await me.context.addInitScript(([auto, voice]) => { try { if (!auto) localStorage.setItem('nd-auto', 'false'); if (!voice) localStorage.setItem('nd-voice', 'false'); } catch { /* sandboxed */ } }, [auto, voice]);
+    // Most tests press every button themselves. The ones about auto play switch it on.
+    await me.context.addInitScript(auto => { try { if (!auto) localStorage.setItem('nd-auto', 'false'); } catch { /* sandboxed */ } }, auto);
     me.page = await me.context.newPage();
     me.page.setDefaultTimeout(8000);
     me.page.on('pageerror', e => world.errors.push(`page error: ${e.stack}`));
@@ -491,15 +491,17 @@ const FAKE_EAR = () => {
   window.__say = (text, isFinal = true) => { const ear = window.__ears.findLast(e => !e.gone); ear.onresult({ results: [Object.assign([{ transcript: text }], { isFinal })] }); };
 };
 test('one phone: buzz and say it, songs start by themselves, the far player gets the screen turned', async world => {
-  const phone = await Person.open(world, PHONE, { auto: true, voice: true });
+  const phone = await Person.open(world, PHONE, { auto: true });
   await phone.context.addInitScript(FAKE_EAR);
   const say = (...a) => phone.page.evaluate(x => window.__say(...x), a), turned = () => phone.page.$eval('.answer', el => getComputedStyle(el).rotate);
   const tap = async word => { for (const c of word) await phone.press(c === ' ' ? '.key.space' : `.key[data-char="${c}"]`); };
   await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await signIn(phone, '.bar [data-act="signin"]', 'ann');
   await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-id="easy"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
 
-  // The far player buzzes and says both: no typing and no button.
-  await phone.press('.record'); await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="1"]'); await phone.see('.answer.p1 .ear'); await phone.wait(400);
+  // The far player buzzes, taps Speak and says both. The microphone stays off until that tap.
+  await phone.press('.record'); await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="1"]'); await phone.see('.answer.p1 .speak.ask'); await phone.wait(1500);
+  assert.equal(await phone.page.evaluate(() => window.__ears?.length ?? 0), 0, 'nothing listens before the button'); await phone.look('before-speaking');
+  await phone.press('.speak'); await phone.see('.answer.p1 .ear'); await phone.wait(400);
   assert.equal(await turned(), '180deg'); await phone.look('listening');
   assert.equal(await phone.page.evaluate(() => window.__ears[0].tapped), true, 'the microphone opens within the tap');
   let S = await phone.state(), t = S.tracks[0];
@@ -509,14 +511,14 @@ test('one phone: buzz and say it, songs start by themselves, the far player gets
   await sharedYears(phone, [0, 0]); await next(phone);
 
   // The next song starts by itself. The near player says only the artist, is asked for the song, and stays silent.
-  await phone.see('.record.playing'); await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0 .ear');
+  await phone.see('.record.playing'); await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0'); await phone.press('.speak'); await phone.see('.answer.p0 .ear');
   assert.equal(await turned(), 'none');
   S = await phone.state(); t = S.tracks[1];
   await say(t.artists[0]); await phone.see('.status:has-text("And the song?")');
   await phone.page.evaluate(() => window.__ears.at(-1).onerror({ error: 'no-speech' })); await phone.see('.lock.soon');
 
   // The other one steals by typing a few letters on the turned keys. A key stops the listening.
-  await phone.see('.answer.p1'); await phone.gone('.flash'); await phone.see('.answer.p1 .ear');
+  await phone.see('.answer.p1'); await phone.gone('.flash'); assert.ok(!await phone.has('.ear')); await phone.press('.speak'); await phone.see('.answer.p1 .ear');
   const word = norm(showTitle(t.title)).replace(/[^a-z ].*$/, '').slice(0, 7);
   await tap(word); assert.ok(!await phone.has('.ear')); assert.equal(await phone.page.inputValue('#g-title'), word);
   await phone.look('suggestions'); await phone.press('.key[data-char="del"]'); assert.equal(await phone.page.inputValue('#g-title'), word.slice(0, -1)); await tap(word.at(-1));
@@ -527,7 +529,7 @@ test('one phone: buzz and say it, songs start by themselves, the far player gets
   // Both buzz and take it back: the same clip carries on where the buzz cut it. Nothing is skipped.
   await phone.see('.half.live'); const { uri } = (await phone.state()).tracks[2].clip; let cutAt = 0;
   for (const p of [0, 1]) {
-    await phone.wait(300); await phone.press(`[data-act="buzz"][data-p="${p}"]`); await phone.see(`.answer.p${p} .ear`); await phone.wait(500);
+    await phone.wait(300); await phone.press(`[data-act="buzz"][data-p="${p}"]`); await phone.see(`.answer.p${p}`); await phone.press('.speak'); await phone.see('.ear'); await phone.wait(500);
     const at = (await heardClips(phone)).findLast(e => e.pausedAt).pausedAt / 1000; assert.ok(at > cutAt && at < 4.4, `cut at ${at}`); cutAt = at;
     if (p) await say('pass'); else await phone.press('.answer [data-act="pass"]:has-text("Cancel")');
     await phone.see('.half.live'); await phone.see('.record.playing');
@@ -542,10 +544,10 @@ test('one phone: buzz and say it, songs start by themselves, the far player gets
 
   // Without a microphone the keys are there, and a typo still counts. A wrong pair plays on by itself.
   await phone.page.evaluate(() => { window.__deaf = true; });
-  await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.status:has-text("microphone is off")'); await phone.look('no-microphone');
+  await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0'); await phone.press('.speak'); await phone.see('.status:has-text("microphone is off")'); await phone.look('no-microphone');
   await tap('zzz'); await phone.press('.lock'); await phone.see('.answer.p1'); await phone.gone('.flash'); await phone.press('[data-act="pass"]');
   await phone.see('.table'); await phone.see('.record.playing'); assert.equal((await phone.state()).r.stage, 1);
-  await phone.press('[data-act="menu"]'); await phone.look('menu'); await phone.press('[data-act="usevoice"]'); await phone.see('[data-act="usevoice"]:has-text("off")');
+  await phone.press('[data-act="menu"]'); await phone.look('menu');
 });
 
 test('one phone: songs from a random spot, and the chorus until the next one', async world => {

@@ -60,7 +60,7 @@ The game remembers your choice. If a song will not start, choose Try again, Chan
 
 If you buzzed too early, Cancel takes it back and the song plays on. If you both press Pass while listening, you go straight to guessing the year.
 
-Answer by voice (the phone's own speech recognition, from Apple or Google), or type a few letters and pick a suggestion. When the far player answers, the screen turns to them.
+Tap Speak to answer by voice (the phone's own speech recognition, from Apple or Google), or type a few letters and pick a suggestion. When the far player answers, the screen turns to them.
 - Typos are fine. One of title or artist is enough to score.
 - If a year is wrong, fix it with "Wrong year?" after the answer. The points follow.
 
