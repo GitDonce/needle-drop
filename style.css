@@ -423,3 +423,6 @@ section > .btn.small { margin: 10px 0; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
   .flash { animation: none; }
 }
+.lobby section p + .btn, .lobby section .btn + .hint { margin-top: 10px; }
+.lobby section .btn + .link { display: block; margin-top: 10px; }
+.hint a { color: inherit; font-weight: 700; }

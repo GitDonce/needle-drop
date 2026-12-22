@@ -1,6 +1,6 @@
 // Where a song's chorus starts. The words of a chorus come back, so timed lyrics give it away. The lyrics are only looked
 // at, never kept or shown. Without them it is an educated guess from the length of the song.
-import { norm, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612222056-777ea9';
+import { norm, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612222104-3fb60e';
 
 const LYRICS = 'https://lrclib.net/api/search', LEAD_IN = .8;
 

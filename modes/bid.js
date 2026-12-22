@@ -1,7 +1,7 @@
 // Bid: name that tune. Both see a clue, then dare each other down a ladder of seconds: "I can name it in 5".
 // Whoever is told "Prove it" hears exactly that long and says or types the title or the artist.
 // Right: the points of that rung. Wrong: the other player takes them. CONTRACT.md has the rules for this file.
-import { norm, titleOk, artistOk, showTitle } from '../match.js?v=202612222056-777ea9';
+import { norm, titleOk, artistOk, showTitle } from '../match.js?v=202612222104-3fb60e';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 

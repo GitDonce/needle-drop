@@ -1,6 +1,6 @@
 // The rules. State is plain JSON, so it can be saved, restored and sent between phones.
-import { norm, titleForms, titleOk, artistOk, showTitle, secondNames } from './match.js?v=202612222056-777ea9';
-import { SONGS, GENRES, ANIME } from './songs.js?v=202612222056-777ea9';
+import { norm, titleForms, titleOk, artistOk, showTitle, secondNames } from './match.js?v=202612222104-3fb60e';
+import { SONGS, GENRES, ANIME } from './songs.js?v=202612222104-3fb60e';
 
 export const LADDERS = { easy: [5, 10, 15, 20, 30], normal: [2, 5, 10, 20, 30], hard: [1, 2, 4, 8, 16] };
 export const POINTS = [100, 80, 60, 40, 20];   // for the title, and again for the artist

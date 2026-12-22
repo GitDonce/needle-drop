@@ -1,12 +1,12 @@
 // Everything that talks to Spotify (and MusicBrainz for release years). Call init(clientId) before anything else.
-import { norm, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612222056-777ea9';
+import { norm, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612222104-3fb60e';
 
 const API = 'https://api.spotify.com/v1';
 const ACCOUNTS = 'https://accounts.spotify.com';
 const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
 const SCOPES = 'streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state '
   + 'playlist-read-private playlist-read-collaborative user-library-read user-top-read';
-const PAGE = 50, MAX_PAGES = 6, MAX_TOP = 60, MAX_RECENT = 200;
+const PAGE = 50, MAX_PAGES = 6, MAX_TOP = 60, MAX_LIKED = 90, MAX_RECENT = 200;
 
 const SIGN_IN = 'Please sign in to Spotify again.';
 const FORBIDDEN = 'Spotify refused this. It needs Spotify Premium, and the account must be added as a user of the Spotify app.';
@@ -90,7 +90,7 @@ export async function finishLogin() {
       grant_type: 'authorization_code', code, redirect_uri: redirectUri(), code_verifier: pending.verifier,
     });
     // The second player's token is used here once and never stored.
-    if (pending.slot === 'second') return { resume, secondTracks: await mostPlayed(answer.access_token) };
+    if (pending.slot === 'second') return { resume, secondTracks: await tasteOf(answer.access_token) };
     saveTokens(answer);
     return { resume };
   } catch (err) {
@@ -215,10 +215,10 @@ function noteKnown(songs) {
 const pageOf = (path, page) => `${path}?limit=${PAGE}&offset=${page * PAGE}`;
 
 // The first page, then the rest, or a random sample of the rest when the list is long.
-async function readPages(path) {
-  const first = await api(pageOf(path, 0));
+async function readPages(path, token) {
+  const first = await api(pageOf(path, 0), { token });
   const rest = Array.from({ length: Math.max(0, Math.ceil((first?.total ?? 0) / PAGE) - 1) }, (_, i) => i + 1);
-  const more = await Promise.allSettled(shuffle(rest).slice(0, MAX_PAGES - 1).map(p => api(pageOf(path, p))));
+  const more = await Promise.allSettled(shuffle(rest).slice(0, MAX_PAGES - 1).map(p => api(pageOf(path, p), { token })));
   return [first, ...more.map(m => m.value)].flatMap(p => p?.items ?? []);
 }
 
@@ -238,8 +238,14 @@ async function readTop(token) {
   if (!songs.length) throw Object.assign(oops('Spotify does not know this account\'s most played songs yet. Listen a bit more, or pick other music.'), { empty: true });
   return songs;
 }
-const mostPlayed = async token => (await readTop(token)).slice(0, MAX_TOP);
-export const myTopTracks = () => mostPlayed();
+// What one player listens to: their most played songs (marked `top`), then some of their liked songs. Either may be missing.
+async function tasteOf(token) {
+  const [top, liked] = await Promise.allSettled([readTop(token), readPages('/me/tracks', token).then(usable)]);
+  if (top.status === 'rejected' && (!top.reason.empty || !liked.value?.length)) throw top.reason;
+  const best = (top.value ?? []).slice(0, MAX_TOP).map(t => ({ ...t, top: true })), has = new Set(best.map(songKey));
+  return [...best, ...shuffle((liked.value ?? []).filter(t => !has.has(songKey(t)))).slice(0, MAX_LIKED)];
+}
+export const myTaste = () => tasteOf();
 
 const recentUris = () => { const r = store.get('recent'); return Array.isArray(r) ? r : []; };
 const remember = uri => store.set('recent', [...recentUris().filter(u => u !== uri), uri].slice(-MAX_RECENT));

@@ -1,8 +1,8 @@
 // Bomb: a hot potato. A bomb with a hidden fuse lies with one player, a song plays, and that player's half shows four titles.
 // The right title passes the bomb to the other player with a new song; a wrong one goes away and costs 3 seconds of fuse.
 // The fuse only burns while a song sounds. When it is gone the holder loses a life and holds the next bomb first.
-import { showTitle } from '../match.js?v=202612222056-777ea9';
-import { distractors } from './quick.js?v=202612222056-777ea9';
+import { showTitle } from '../match.js?v=202612222104-3fb60e';
+import { distractors } from './quick.js?v=202612222104-3fb60e';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 

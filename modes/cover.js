@@ -1,8 +1,8 @@
 // Blurry cover: the album cover lies in the middle as a few huge pixels and gets sharper in five steps while the song plays.
 // Whoever knows it slams their half: picture and song freeze and that player picks from four titles. The earlier, the more points.
 // A wrong pick, or none in time, locks that player out and it goes on for the other alone.
-import { showTitle } from '../match.js?v=202612222056-777ea9';
-import { distractors } from './quick.js?v=202612222056-777ea9';
+import { showTitle } from '../match.js?v=202612222104-3fb60e';
+import { distractors } from './quick.js?v=202612222104-3fb60e';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 

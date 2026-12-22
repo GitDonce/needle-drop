@@ -1,14 +1,14 @@
-import { newGame, apply, viewFor, setYear, LADDERS } from './engine.js?v=202612222056-777ea9';
-import { SONGS, GENRES, ANIME, pickHits, pickYears, pickGenres, pickAnime, mixPools, songKey } from './songs.js?v=202612222056-777ea9';
-import { norm, secondNames, showTitle } from './match.js?v=202612222056-777ea9';
-import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from './answers.js?v=202612222056-777ea9';
-import * as spotify from './spotify.js?v=202612222056-777ea9';
-import * as sound from './sound.js?v=202612222056-777ea9';
-import { Room } from './net.js?v=202612222056-777ea9';
-import { DirectRoom } from './direct.js?v=202612222056-777ea9';
-import { findChorus, guessChorus, randomSpot } from './chorus.js?v=202612222056-777ea9';
-import { html, yes } from './html.js?v=202612222056-777ea9';
-import { GAMES, gameById, NEEDED } from './modes/index.js?v=202612222056-777ea9';
+import { newGame, apply, viewFor, setYear, LADDERS } from './engine.js?v=202612222104-3fb60e';
+import { SONGS, GENRES, ANIME, pickHits, pickYears, pickGenres, pickAnime, mixPools, songKey } from './songs.js?v=202612222104-3fb60e';
+import { norm, secondNames, showTitle } from './match.js?v=202612222104-3fb60e';
+import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from './answers.js?v=202612222104-3fb60e';
+import * as spotify from './spotify.js?v=202612222104-3fb60e';
+import * as sound from './sound.js?v=202612222104-3fb60e';
+import { Room } from './net.js?v=202612222104-3fb60e';
+import { DirectRoom } from './direct.js?v=202612222104-3fb60e';
+import { findChorus, guessChorus, randomSpot } from './chorus.js?v=202612222104-3fb60e';
+import { html, yes } from './html.js?v=202612222104-3fb60e';
+import { GAMES, gameById, NEEDED } from './modes/index.js?v=202612222104-3fb60e';
 
 const $ = s => document.querySelector(s);
 const NOW = new Date().getFullYear();
@@ -486,17 +486,18 @@ async function findSongs(d, n = songCount(d), has = null, spread = false) {
     if (d.pool === 'mine') return spotify.loadTracks({ type: d.mine.type, id: d.mine.id }, n);
   const theirs = (d.mode === 'duel' ? app.guestPool : d.second) ?? [];
   const names = (d.mode === 'duel' ? [app.name, app.peer.name] : d.names).map((name, i) => cleanName(name, `Player ${i + 1}`));
-  const mine = await spotify.myTopTracks().catch(e => { if (e.empty && theirs.length) return []; throw e; });
+  const mine = await spotify.myTaste().catch(e => { if (e.empty && theirs.length) return []; throw e; });
   if (sameList(mine, theirs)) {
     if (d.mode === 'shared') throw new Error('Both sign-ins used the same Spotify account. Press Change next to the player whose account is wrong, and choose "Not you?" on Spotify\'s page.');
     app.guestPool = null; save(); tellLobby();
     throw new Error(`Both sign-ins used the same Spotify account. Sign in again, and choose "Not you?" on Spotify's page to switch to ${names[1]}'s account.`);
   }
-  if (!mine.length) app.notice = `Spotify knows no most played songs of ${names[0]} yet, so these are all from ${names[1]}`;
+  if (!mine.length) app.notice = `Spotify knows no songs of ${names[0]} yet, so these are all from ${names[1]}`;
   return shuffle(mixPools(mine, theirs, n, used));
 }
-const sameList = (a, b) => {
-  const keys = new Set(a.map(songKey));
+// The most played songs tell whose account it is. Of the liked songs only some are read, so those may differ.
+const sameList = (...lists) => {
+  const [a, b] = lists.map(list => list.filter(t => t.top)), keys = new Set(a.map(songKey));
   return a.length >= 5 && a.length === b.length && b.every(t => keys.has(songKey(t)));
 };
 
@@ -553,7 +554,7 @@ function cleanTrack(t) {
   if (!t.artists.every(a => isText(a, 100)) || !Number.isInteger(t.year) || t.year < 1900 || t.year > NOW) return null;
   if (typeof t.uri !== 'string' || !/^spotify:track:[A-Za-z0-9]{22}$/.test(t.uri)) return null;
   const cover = typeof t.cover === 'string' && /^https:\/\/i\.scdn\.co\/image\/\w+$/.test(t.cover) ? t.cover : null;
-  return { title: t.title, artists: [...t.artists], year: t.year, cover, clip: { kind: 'spotify', uri: t.uri } };
+  return { title: t.title, artists: [...t.artists], year: t.year, cover, clip: { kind: 'spotify', uri: t.uri }, ...(t.top === true && { top: true }) };
 }
 const safeCover = url => typeof url === 'string' && /^https:\/\/[\w.-]+\/[\w./?=&%-]*$/.test(url) ? url : null;
 
@@ -624,6 +625,7 @@ function hear(d) {
   if (app.role === 'host') {
     if (d.t === 'hello') { app.peer = { on: true, name: cleanName(d.name, 'Player 2') }; save(); }
     if (d.t === 'pool') takePool(d);
+    if (d.t === 'refused' && !app.S) { app.peer.refused = true; render(); say(`Spotify does not know ${app.peer.name} yet.`); }
     if (d.t === 'act' && app.S && GUEST_ACTIONS.includes(d.a?.type)) {
       const { type, round, stage, title, artist, year } = d.a, line = s => String(s ?? '').slice(0, 120);
       const a = { type, round, stage: Number(stage) };
@@ -649,27 +651,32 @@ function hear(d) {
   }
 }
 
+const MAX_POOL = 150;
 let incoming = [];
 function takePool({ part, parts, tracks }) {
   if (!Array.isArray(tracks) || !Number.isInteger(part) || !Number.isInteger(parts) || parts > 12) return;
   if (part === 0) incoming = [];
-  incoming.push(...tracks.slice(0, 60).map(cleanTrack).filter(Boolean));
+  incoming.push(...tracks.slice(0, MAX_POOL).map(cleanTrack).filter(Boolean));
   if (part !== parts - 1) return;
-  app.guestPool = incoming.length ? incoming.slice(0, 60) : null;
-  incoming = []; save(); tellLobby();
+  app.guestPool = incoming.length ? incoming.slice(0, MAX_POOL) : null;
+  incoming = []; app.peer.refused = false; save(); tellLobby();
   if (app.guestPool) say(`${app.peer.name}'s songs are added.`);
 }
 async function addMySongs() {
   app.guest.addPool = false; app.guest.pool = 'busy'; app.error = ''; render();
   try {
-    const tracks = (await spotify.myTopTracks()).slice(0, 60).map(t => ({ title: t.title, artists: t.artists.slice(0, 10), year: t.year, cover: t.cover, uri: t.clip.uri }));
-    if (!tracks.length) throw new Error('Spotify has no most played songs for this account yet.');
+    const tracks = (await spotify.myTaste()).slice(0, MAX_POOL).map(t => ({ title: t.title, artists: t.artists.slice(0, 10), year: t.year, cover: t.cover, uri: t.clip.uri, top: !!t.top }));
+    if (!tracks.length) throw new Error('Spotify has no top or liked songs for this account yet.');
     const chunks = [[]], size = x => new TextEncoder().encode(JSON.stringify(x)).length;
     for (const t of tracks) { if (size([...chunks.at(-1), t]) > 20_000) chunks.push([]); chunks.at(-1).push(t); }
     const sent = chunks.every((part, i) => app.room.send({ t: 'pool', part: i, parts: chunks.length, tracks: part }));
     app.guest.pool = sent ? 'sent' : '';
     if (!sent) throw new Error('The connection dropped. Try again.');
-  } catch (e) { app.guest.pool = ''; app.error = e.message; }
+  } catch (e) {
+    app.guest.pool = '';
+    // Spotify only lets in the accounts on the app's list, and only the host can add one.
+    if (e.status === 403) { app.guest.pool = 'refused'; app.room?.send({ t: 'refused' }); } else app.error = e.message;
+  }
   save(); render();
 }
 
@@ -893,7 +900,7 @@ const art = {
 };
 const pools = [
   ['hits', 'Big hits', 'The most streamed songs'],
-  ['both', 'Both of you', 'A mix of what you each play most'],
+  ['both', 'Both of you', 'A mix of your top and liked songs'],
   ['genre', 'By genre', 'Rock, hip hop, K-pop and more'],
   ['anime', 'Anime', 'Name the anime and its song'],
   ['years', 'Through the years', 'Anything from 1950 to now'],
@@ -932,7 +939,7 @@ function poolPanel(d) {
     return html`<div class="panel" data-key="both">${[0, 1].map(p => html`<div class="who-slot p${p}"><span>${names[p]}'s songs${ok[p] ? ': added' : ''}</span>
         ${ok[p] && html`<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 5 5L20 7" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>`}
         <button type="button" class="btn small" data-act="signin" data-slot="${p ? 'second' : ''}" aria-label="${ok[p] ? 'Change' : 'Sign in for'} ${names[p]}">${ok[p] ? 'Change' : 'Sign in'}</button></div>`)}
-      <p class="hint">Both accounts have to be added as users of the Spotify app. ${names[1]}'s sign-in is only used to read top songs, then forgotten. If Spotify shows the wrong account, choose "Not you?".</p>
+      <p class="hint">Both accounts have to be added as users of the Spotify app. ${names[1]}'s sign-in is only used to read top and liked songs, then forgotten. If Spotify shows the wrong account, choose "Not you?".</p>
       ${ok[0] && !ok[1] && html`<button type="button" class="link" data-act="justmine">Just use ${names[0]}'s songs</button>`}</div>`;
   }
   if (!signedIn()) return html`<div class="panel" data-key="sign"><p>These songs play through Spotify, so sign in first.</p><p class="hint">Needs Spotify Premium, and your account has to be added as a user of this Spotify app.</p></div>`;
@@ -941,7 +948,7 @@ function poolPanel(d) {
   if (d.pool === 'anime') return html`<div class="panel" data-key="anime"><p>Openings, endings and film songs. The anime and the song both count.</p>${out}</div>`;
   if (d.pool === 'genre') return html`<div class="panel" data-key="genre"><div class="genres" role="group" aria-label="Genres to include">${GENRES.map(g => html`<button type="button" data-act="genre" data-id="${g.id}" aria-pressed="${yes(d.genres.includes(g.id))}">${g.name}</button>`)}</div>
     <p class="hint">Tap as many as you like.</p>${out}</div>`;
-  if (d.pool === 'both') return html`<div class="panel" data-key="both2"><p>${location.protocol === 'https:' ? 'The other player adds their songs from their own phone' : 'The other player signs in on this screen'}, once they are in the room.</p>${out}</div>`;
+  if (d.pool === 'both') return html`<div class="panel" data-key="both2"><p>${location.protocol === 'https:' ? 'The other player adds their top and liked songs from their own phone' : 'The other player signs in on this screen'}, once they are in the room.</p>${letIn('their')}${out}</div>`;
   if (d.pool === 'years') return html`<div class="panel" data-key="years"><p class="range"><b>${decadeName(d.from)}</b>${d.from !== d.to && html` to <b>${decadeName(d.to)}</b>`}</p>
     <div class="decades" role="group" aria-label="Decades to include">${[1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020].map(y => html`<button type="button" data-act="decade" data-y="${y}" aria-pressed="${yes(y >= d.from && y <= d.to)}" aria-label="${y}s">${String(y).slice(2)}s</button>`)}</div>
     <p class="hint">Tap one decade, or the first and the last. Songs are spread evenly over them.</p>${out}</div>`;
@@ -999,6 +1006,8 @@ function howToJoin() {
   return html`<div class="address" data-key="address"><p>On the other phone, open</p><b>${joinAddress().replace(/\/$/, '')}</b>
     <p>${location.protocol === 'http:' ? 'It has to be on the same Wi-Fi. Then type' : 'Then type'} the room code.</p></div>`;
 }
+// Spotify only answers accounts that the owner of its app has listed. That is done once, on Spotify's own page.
+const letIn = whose => html`<p class="hint">Only once: put ${whose} Spotify email on your list. Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">your Spotify app</a>, then Settings, User Management, Add user.</p>`;
 function lobbyScreen() {
   const d = app.draft, here = app.peer.on, name = app.peer.name || 'Player 2', need = d.pool === 'both' && !app.guestPool, why = whyNot(d);
   return html`<main class="lobby">${app.link === 'offline' && netBanner()}
@@ -1012,8 +1021,9 @@ function lobbyScreen() {
       ${howToJoin()}
       <p class="facts"><b>${songsLabel(d)}</b><span>${songCount(d)} songs, ${d.ladder}</span></p>
       ${d.pool === 'both' && html`<div class="panel" data-key="pools"><p>${need ? `Waiting for ${name} to add their songs.` : `${name}'s songs: added`}</p>
+        ${need && here && app.peer.refused && html`<p><b>Spotify refused ${name}'s account.</b></p>${letIn(`${name}'s`)}`}
         ${need && here && html`<button class="btn small" data-act="signin" data-slot="second">Sign in here as ${name}</button>
-          <p class="hint">Only used to read top songs, then forgotten. If Spotify still shows ${cleanName(app.name, 'Player 1')}'s account, choose "Not you?".</p>`}
+          <p class="hint">Only used to read top and liked songs, then forgotten. If Spotify still shows ${cleanName(app.name, 'Player 1')}'s account, choose "Not you?".</p>`}
         ${need && html`<button class="link" data-act="justmine">Just use ${cleanName(app.name, 'Player 1')}'s songs</button>`}</div>`}
     </div>
     <footer class="bar">${problem(app.error)}${!app.error && why && html`<p class="hint center">${why}</p>`}
@@ -1037,10 +1047,11 @@ function guestScreen() {
     ${poster(html`<button class="round-btn" data-act="leave" aria-label="Leave the room">${icon.back}</button><p>You are in</p><h1>${l ? `${host}'s room` : `Room ${app.room?.code ?? ''}`}</h1><div class="record show playing">${disc({})}</div>`, 'tall')}
     <div class="sheet">${problem(app.error)}
       ${l && html`<p class="facts"><b>${l.songs}</b><span>${l.setup ? `${host} is choosing` : `Picked by ${host}`}</span></p>`}
-      ${l?.needPool && html`<section data-key="pool"><h2>Your songs</h2>${!needs ? html`<p class="ok">Your most played songs are added.</p>`
+      ${l?.needPool && html`<section data-key="pool"><h2>Your songs</h2>${!needs ? html`<p class="ok">Your top and liked songs are added.</p>`
         : app.guest.pool === 'busy' ? html`<p>Adding your songs.</p>`
-        : signedIn() ? html`<button class="btn" data-act="addpool">Add my most played songs</button>`
-        : canSignIn() ? html`<button class="btn" data-act="signin" data-pool="1">Sign in to Spotify to add songs</button><p class="hint">Your account has to be added as a user of the Spotify app.</p>`
+        : app.guest.pool === 'refused' ? html`<p><b>Spotify does not know you here yet.</b> Tell ${host} the email of your Spotify account. ${host} adds it once, then tap Try again.</p><button class="btn" data-act="addpool">Try again</button><button type="button" class="link" data-act="signin" data-pool="1" data-slot="other">Use another Spotify account</button>`
+        : signedIn() ? html`<button class="btn" data-act="addpool">Add my top and liked songs</button>`
+        : canSignIn() ? html`<button class="btn" data-act="signin" data-pool="1">Add my songs from Spotify</button><p class="hint">You sign in at Spotify and come straight back.</p>`
         : html`<p>Add them on ${host}'s screen: press "Sign in here" there.</p>`}</section>`}
       <section data-key="gs"><h2>Where does the music play?</h2>${guestSound()}</section>
     </div><footer class="bar"><p class="hint center waiting">${app.peer.on ? `Waiting for ${host} to start` : `${host} is offline`}</p></footer></main>`;
@@ -1141,7 +1152,7 @@ function duelScreen(v) {
 const offBy = (guess, year) => guess === year ? 'spot on' : `${Math.abs(guess - year)} off`;
 function revealScreen(v) {
   const t = v.track, r = v.r, now = sounding(), cover = safeCover(t.cover), host = app.role !== 'guest';
-  const from = t.from === 'both' ? 'You both play this' : t.from === 0 || t.from === 1 ? `From ${v.names[t.from]}'s most played` : '';
+  const from = t.from === 'both' ? 'You both like this' : t.from === 0 || t.from === 1 ? `From ${v.names[t.from]}'s songs` : '';
   const line = (label, pts) => html`<li class="${pts ? '' : 'none'}"><span>${label}</span><b>${pts ? `+${pts}` : 'none'}</b></li>`;
   const canHear = me() !== 1 || ownSound();
   return html`<main class="reveal" data-key="reveal${v.round}">${netBanner()}${scorebar(v)}
@@ -1176,11 +1187,11 @@ function loadGame(id) {
   if (!gameById(id) || gameById(id).classic) return Promise.reject(new Error('There is no such game.'));
   if (!loading.has(id)) {
     if (!document.querySelector(`link[data-game="${id}"]`)) {
-      const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `modes/${id}.css?v=202612222056-777ea9` });
+      const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `modes/${id}.css?v=202612222104-3fb60e` });
       link.dataset.game = id; document.head.append(link);
     }
     const again = tries[id] = (tries[id] ?? -1) + 1;   // a failed import can stay failed under the same address
-    const job = import(`./modes/${id}.js?v=202612222056-777ea9&try=${again}`).then(mode => {
+    const job = import(`./modes/${id}.js?v=202612222104-3fb60e&try=${again}`).then(mode => {
       const missing = NEEDED.filter(name => typeof mode[name] !== 'function');
       if (missing.length) throw new Error(`modes/${id}.js lacks ${missing.join(', ')}`);
       return ready[id] = mode;
@@ -1471,7 +1482,7 @@ function partsFor(ctx, p) {
         ${cover ? html`<img src="${cover}" alt="Album cover">` : html`<div class="blank" aria-hidden="true"><span>${title(track)}</span></div>`}</div>`;
     },
     answer(track, { year = true } = {}) {
-      const names = ctx.names, from = track.from === 'both' ? 'You both play this' : track.from === 0 || track.from === 1 ? `From ${names[track.from]}'s most played` : '';
+      const names = ctx.names, from = track.from === 'both' ? 'You both like this' : track.from === 0 || track.from === 1 ? `From ${names[track.from]}'s songs` : '';
       return html`<div class="answer-text"><div><h1 class="${title(track).length > 26 ? 'long' : ''}">${title(track)}</h1><p>${track.artists.join(', ')}</p>${track.anime && html`<p class="show">${track.anime[0]}</p>`}${from && html`<p class="from">${from}</p>`}</div>
         ${year && html`<b class="year-big">${track.year}</b>`}</div>`;
     },
