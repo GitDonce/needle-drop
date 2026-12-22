@@ -57,7 +57,7 @@ export function titleForms(title) {
   const cleaned = base.replace(/[([]([^)\]]*)[)\]]/g, (all, inner) => EXTRA.test(inner) ? ' ' : all)
     .replace(/\s(feat|ft)\.?\s.*$/i, '');
   const noBrackets = cleaned.replace(/[([][^)\]]*[)\]]/g, ' ');
-  return [...new Set([cleaned, noBrackets, title].map(norm).filter(Boolean))];
+  return [...new Set([cleaned, noBrackets, base, title].map(norm).filter(Boolean))];
 }
 
 export const showTitle = title => {

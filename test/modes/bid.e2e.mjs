@@ -64,7 +64,6 @@ export default function ({ test, assert, startMode, PHONE, TALL, showTitle, typo
     assert.equal(await phone.text('.answer-text h1'), showTitle(t0.title));
     await phone.see('.flash.hit'); await phone.wait(1400); await phone.look('bid-hit');
     assert.match(await phone.text('.bid-line'), /named it in 2s/);
-    assert.equal(await phone.has('.bid-reveal .bar .hint'), first === 1, 'the far player is told to lay the phone back');
 
     // Song 2: the other player opens, both pass, nobody scores.
     await calm(phone); await phone.press('[data-m="next"]'); await phone.see('.table.bid .bid-clue b');

@@ -92,6 +92,9 @@ a song and `S.round + 1 >= S.tracks.length`. `ctx.left` is the number of unheard
 | `ctx.after(ms, fn)`, `ctx.every(ms, fn)`, `ctx.cancel(id)` | timers that die with the game. NEVER use bare setTimeout/setInterval: they would fire into the next game. |
 | `ctx.yearKnown(index)` | true when that song's first release year is settled |
 | `ctx.yearReady(index, ms = 2500)` | promise: true as soon as it is settled, false after `ms` (then use the year you have) |
+| `ctx.chorus(index)` | plays the best part of a song. When `S.phase` turns to `'reveal'` the shell does this by itself after 0.7 s (if auto play is on) |
+| `ctx.typed()`, `ctx.asking` | for `parts.typing`: the text in the field now; true while the phone asks for the microphone (let your clock wait) |
+| `ctx.best(key, score)` | reads or raises a best score that is kept on the phone |
 | `ctx.fixYear(index, year)` | what "Wrong year?" calls; you normally only place `parts.fixYear(index)` |
 | `ctx.again()`, `ctx.setup()`, `ctx.leave()`, `ctx.menu()` | Play again, back to setup, home, open the menu (the `parts.over` and `parts.menu` buttons do this already) |
 | `ctx.alive` | false once the game was left; check it after your own `await` |

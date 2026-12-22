@@ -142,3 +142,9 @@ test('anime songs: the show is the second answer, under any of its names, and th
   assert.equal(viewFor(S, 1).track.anime, 'Demon Slayer'); assert.equal(S.log[0].artist, 'Demon Slayer, LiSA');
   a(0, { type: 'next' }); assert.equal(viewFor(S, 1).anime, false);
 });
+
+test('a remastered song counts with and without the words in brackets', () => {
+  const title = 'Running Up That Hill (A Deal with God) - Remastered';
+  for (const guess of ['running up that hill', 'Running Up That Hill (A Deal With God)', title, 'runing up that hil a deal with god']) assert.ok(titleOk(guess, title), guess);
+  assert.ok(!titleOk('a deal with god', title));
+});

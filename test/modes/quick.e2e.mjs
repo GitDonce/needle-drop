@@ -86,7 +86,7 @@ export default function ({ test, assert, startMode, PHONE, TALL }) {
     assert.deepEqual((await phone.game()).passed, [true, false]);
     await phone.wait(300); await phone.press('.quick-pass[data-p="0"]'); await phone.gone('.p0.quick-out');
     // Both pass: skipped, nothing moves. A pass can be taken back first.
-    await phone.press('.quick-pass[data-p="0"]'); await phone.see('.p0.quick-out'); await phone.look('quick passed');
+    await phone.press('.quick-pass[data-p="0"]'); await phone.see('.p0.quick-out'); await phone.look('quick passed'); await phone.wait(500);
     await phone.press('.quick-pass[data-p="0"]'); await phone.gone('.p0.quick-out');
     await phone.press('.quick-pass[data-p="0"]'); await phone.press('.quick-pass[data-p="1"]'); await phone.see('.quick-reveal'); S = await phone.game();
     assert.deepEqual([S.result.why, S.rope, S.log.at(-1).note], ['skipped', -1, 'skipped']);

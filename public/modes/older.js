@@ -159,7 +159,7 @@ export function screen(ctx) {
       <div class="row older-small"><button class="btn small ghost" data-m="change" data-p="${p}" data-now>Change</button></div>`;
     else if (S.passed[p]) mid = html`<b class="ready">Passed</b><small>Skips if ${names[o]} passes too</small>
       <div class="row older-small"><button class="btn small ghost" data-m="pass" data-p="${p}" data-now>Undo</button></div>`;
-    else mid = html`<p class="older-ask">${S.picks[o] ? `${names[o]} is locked. Your turn` : S.passed[o] ? `${names[o]} passed. Pass too, or answer to play it` : S.round === 0 ? 'Pick in secret, hide your thumb' : `Worth ${worth(S.streak[p])} ${worth(S.streak[p]) === 1 ? 'point' : 'points'}`}</p>
+    else mid = html`<p class="older-ask">${S.picks[o] ? `${names[o]} is locked. Your turn` : S.passed[o] ? `${names[o]} passed. Answer, or pass too` : S.round === 0 ? 'Pick in secret, hide your thumb' : `Worth ${worth(S.streak[p])} ${worth(S.streak[p]) === 1 ? 'point' : 'points'}`}</p>
       <div class="older-picks">${['older', 'newer'].map(c => html`<button class="older-pick ${c}" data-m="pick" data-choice="${c}" data-p="${p}" data-now>
         ${raw(arrow(c))}<b>${word[c]}</b><small>than ${S.card}</small></button>`)}</div>
       ${!S.picks[o] && html`<div class="row older-small"><button class="btn small ghost" data-m="pass" data-p="${p}" data-now>${S.passed[o] ? 'Pass too' : 'Pass'}</button></div>`}`;

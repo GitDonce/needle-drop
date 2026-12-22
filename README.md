@@ -72,9 +72,9 @@ Tap Speak to answer by voice (the phone's own speech recognition, from Apple or 
 
 ## The other games
 
-Pick one under "Which game?" when you play on one phone. The phone lies between you: player 1 sits at the near side, player 2 at the far side and reads upside down. The songs come from the same lists as in Classic. More are added while you play, and no song comes twice in a game. Two phones play Classic only.
+Pick one under "Which game?" when you play on one phone. The phone lies between you: player 1 sits at the near side, player 2 at the far side and reads upside down. The songs come from the same lists as in Classic. More are added while you play, and no song comes twice in a game. Two phones play Classic and Random spot.
 
-The rules of the picked game are shown under the picker, and during a game under "How to play" in the menu. In every game a tap on the record plays the song, the tap that ends an answer starts the next song, and the title is only shown at the answer. "Skip song" appears when a song will not play.
+The rules of the picked game are shown under the picker, and during a game under "How to play" in the menu. In every game a tap on the record plays the song, the tap that ends an answer starts the next song, and the title is only shown at the answer, where the chorus plays. "Skip song" appears when a song will not play.
 
 **Timeline.** Each of you has a row of year cards and starts with one.
 
@@ -87,7 +87,7 @@ The rules of the picked game are shown under the picker, and during a game under
 
 - Take turns daring lower on the ladder: "I can name it in 10 seconds", 7, 5, 3, 2 or 1. Every rung has an end for each of you, and you bid by tapping your own end. You may jump rungs. The one who opens may pass instead; two passes skip the song.
 - When it is your move you can say "Prove it" instead of going lower. That tap plays exactly as many seconds as the other player bid.
-- The bidder types the title or the artist within 25 seconds. Typos are fine. The far player gets 5 seconds more, for picking the phone up and turning it.
+- The bidder says or types the title or the artist within 13 seconds, on a screen turned to them. Typos are fine.
 - Right: the bidder gets the points of that rung. Wrong or too late: you get them.
 - The first to 10, 15 or 25 points wins.
 
