@@ -18,8 +18,7 @@ test('every song is well formed and can be guessed', () => {
   }
 });
 
-const soon = { skip: GENRES.length < 2 && 'the genre lists are not in yet' };
-test('genre and anime songs are well formed, unique and can be guessed', soon, () => {
+test('genre and anime songs are well formed, unique and can be guessed', () => {
   const known = new Map(SONGS.map(s => [songKey(s), s.year]));
   assert.equal(GENRES.length, 12); assert.equal(new Set(GENRES.map(g => g.id)).size, 12);
   for (const list of [...GENRES.map(g => g.songs), ANIME]) {
@@ -33,7 +32,7 @@ test('genre and anime songs are well formed, unique and can be guessed', soon, (
   }
 });
 
-test('genres take turns, avoided songs come last, and nothing comes twice', soon, () => repeat(() => {
+test('genres take turns, avoided songs come last, and nothing comes twice', () => repeat(() => {
   const [a, b] = GENRES, picked = pickGenres(10, [a.id, b.id]), of = g => picked.filter(s => g.songs.includes(s)).length;
   assert.equal(picked.length, 10); assert.equal(new Set(picked.map(songKey)).size, 10); assert.ok(Math.abs(of(a) - of(b)) <= 1, `${of(a)} and ${of(b)}`);
   const old = new Set(a.songs.slice(0, -4).map(songKey)); assert.deepEqual(new Set(pickGenres(4, [a.id], old)), new Set(a.songs.slice(-4)));

@@ -818,7 +818,7 @@ test('two phones, Both of you: the guest signs in on their own phone and plays s
   assert.deepEqual(await scores(host), await scores(guest));
 });
 
-if (GENRES.length > 1) test('one phone, by genre: only those songs', async world => {
+test('one phone, by genre: only those songs', async world => {
   const phone = await Person.open(world, PHONE, { auto: true });
   await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await signIn(phone, '.bar [data-act="signin"]', 'ann');
   await phone.press('.card.genre'); await phone.see('.genres'); for (const id of ['rock', 'pop']) await phone.press(`.genres [data-id="${id}"]`);
