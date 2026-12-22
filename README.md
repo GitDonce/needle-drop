@@ -76,6 +76,32 @@ Pick one under "Which game?" when you play on one phone. The phone lies between 
 
 The rules of the picked game are shown under the picker, and during a game under "How to play" in the menu. In every game a tap on the record plays the song, the tap that ends an answer starts the next song, and the title is only shown at the answer, where the chorus plays. "Skip song" appears when a song will not play.
 
+**Bomb.** One of you holds a bomb with a hidden fuse, 20 to 45 seconds long.
+
+- The holder hears a song and sees four titles. The right one passes the bomb, and the other player gets a new song at once.
+- A wrong title burns 3 seconds. The fuse burns only while the song sounds, and ticks faster near the end.
+- If it blows up on you, you lose a life. The last one with a life wins.
+
+**Bluff.** You take turns lying, or not.
+
+- One of you lifts the phone and holds "Hold to look": the real song and two false ones show only while the button is held. With another finger, tap the one you claim it is. Lay the phone down and play the song.
+- The other player hears it and says True or Lie.
+- A believed lie is 3 points for the liar, a doubted truth 2. Whoever judges right gets 2, and for a caught lie 1 more for naming the real song.
+- First to 10.
+
+**Blurry cover.** The album cover lies between you as a few huge pixels and gets sharper every 5 seconds while the song plays.
+
+- Slam your side when you know it. The song freezes and you have 6 seconds to pick the title from four.
+- Right: 5 points at the blurriest, down to 1. Wrong or too late: you sit this song out and it goes on for the other player.
+- Songs without a cover are left out. If covers cannot be loaded, the game draws its own.
+
+**Together.** You are one team and play for a record that is kept on the phone.
+
+- Each song, one of you picks the title and the other the year, both from four, within 12 seconds. Then you swap.
+- A right answer is 100 points and up to 50 more for speed. When both are right the combo grows, up to 5 times the points.
+- Both wrong costs one of three hearts. Three songs in a row with both right bring a heart back.
+- Every fifth song is a boss: 6 seconds, double points.
+
 **Timeline.** Each of you has a row of year cards and starts with one.
 
 - On your turn a song plays for up to 30 seconds. Tap the gap in your row where it belongs, then "Lock it in". The screen turns to whoever's turn it is.

@@ -1322,7 +1322,7 @@ function cheerEnd(names) {
   const over = $('main.over'), win = over?.classList.contains('p0') ? 0 : over?.classList.contains('p1') ? 1 : -1;
   sfx('win'); buzzPhone(120);
   setTimeout(() => { if (app.screen === 'play' && $('.over .record')) confetti($('.over .record'), win === 1 ? '#ff5a3c' : '#1f3fd6'); }, 300);
-  say(win < 0 ? 'It is a tie.' : `${names[win]} wins.`);
+  say(over?.dataset.say || (win < 0 ? 'It is a tie.' : `${names[win]} wins.`));            // a game with its own end screen can have its own words
 }
 
 const tints = ['#1f3fd6', '#ff5a3c'];   // confetti for player 0 and 1: the colour that shows on their own half

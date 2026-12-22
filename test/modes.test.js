@@ -11,7 +11,7 @@ test('html`` escapes everything that is not markup itself', () => {
 
 test('Classic comes first, and every other game has a file that loads without a browser', async () => {
   assert.equal(GAMES[0].id, 'classic');
-  assert.deepEqual(GAMES.map(g => g.id), ['classic', 'random', 'timeline', 'bid', 'quick', 'older']);
+  assert.deepEqual(GAMES.map(g => g.id), ['classic', 'random', 'bomb', 'bluff', 'cover', 'team', 'timeline', 'bid', 'quick', 'older']);
   assert.equal(gameById('nope'), null);
   for (const g of GAMES) {
     assert.ok(g.name && g.line.length <= 60 && g.art instanceof Markup, `${g.id} has a name, one short line and a picture`);

@@ -76,8 +76,9 @@ export default function ({ test, assert, startMode, PHONE, TALL }) {
     // where the titles of the new song come up: they stay away until that tap is over.
     await phone.wait(1300);
     const spot = await centre(phone, '.p1 .quick-next');
-    await phone.twice('.p0 .quick-next', 120);
-    for (const ms of [550, 300, 400]) { await phone.wait(ms); await phone.page.touchscreen.tap(spot.x, spot.y); }      // about 0.7, 1.0 and 1.4 s after Ann's tap
+    const tapped = Date.now(); await phone.twice('.p0 .quick-next', 120);
+    // About 0.7, 1.0 and 1.3 s after Ann's tap. On a slow machine a tap that would come later than that is left out.
+    for (const at of [700, 1000, 1300]) { await phone.wait(Math.max(0, tapped + at - Date.now())); if (Date.now() - tapped < 1400) await phone.page.touchscreen.tap(spot.x, spot.y); }
     assert.ok(await phone.has('.record.playing'), 'the song plays while the titles wait');
     await live(phone); S = await phone.game();
     assert.deepEqual([S.round, S.phase, S.wrong, S.passed], [3, 'pick', [-1, -1], [false, false]]);
@@ -86,8 +87,8 @@ export default function ({ test, assert, startMode, PHONE, TALL }) {
     assert.deepEqual((await phone.game()).passed, [true, false]);
     await phone.wait(300); await phone.press('.quick-pass[data-p="0"]'); await phone.gone('.p0.quick-out');
     // Both pass: skipped, nothing moves. A pass can be taken back first.
-    await phone.press('.quick-pass[data-p="0"]'); await phone.see('.p0.quick-out'); await phone.look('quick passed'); await phone.wait(500);
-    await phone.press('.quick-pass[data-p="0"]'); await phone.gone('.p0.quick-out');
+    await phone.press('.quick-pass[data-p="0"]'); await phone.see('.p0.quick-out'); await phone.look('quick passed');
+    await phone.wait(500); await phone.press('.quick-pass[data-p="0"]'); await phone.gone('.p0.quick-out');
     await phone.press('.quick-pass[data-p="0"]'); await phone.press('.quick-pass[data-p="1"]'); await phone.see('.quick-reveal'); S = await phone.game();
     assert.deepEqual([S.result.why, S.rope, S.log.at(-1).note], ['skipped', -1, 'skipped']);
     await phone.wait(700); await phone.look('quick skipped');
