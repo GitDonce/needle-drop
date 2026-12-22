@@ -12,6 +12,7 @@ import { PeerServer } from 'peer';
 import { createServer, lanAddress } from '../server.js';
 import { SONGS, ANIME, GENRES, songKey } from '../public/songs.js';
 import { norm, titleOk, artistOk, showTitle } from '../public/match.js';
+import { GAMES } from '../public/modes/index.js';
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -127,6 +128,7 @@ class FakeSpotify {
     if (path === '/me/playlists') return json({ total: 2, items: [{ id: 'AAAAAAAAAAAAAAAAAAAAAA', name: 'Road <trip>', images: null, items: { total: 12 } }, { id: 'CCCCCCCCCCCCCCCCCCCCCC', name: 'No count', images: [] }] });
     if (list && !PLAYLISTS[list[1]]) return json({}, 404);
     if (list) return list[2] === 'items' && list[1].startsWith('B') ? json({}, 403) : page(PLAYLISTS[list[1]], s => list[2] === 'items' ? { item: release(s) } : { track: release(s) });
+    if (path === '/search' && this.slow) await new Promise(done => setTimeout(done, this.slow));
     if (path === '/search') return this.search(url.searchParams.get('q'), json);
     if (path === '/me/player/devices') return json({ devices: !this.devices ? [] : [{ id: 'app-1', name: "Ann's phone", type: 'Smartphone', is_active: true, is_restricted: false }] });
     const app = this.app, device = url.searchParams.get('device_id'), at = () => app.playing ? Date.now() - app.since : app.at;
@@ -209,6 +211,7 @@ class Person {
       const out = [];
       if (document.documentElement.scrollWidth > innerWidth) out.push(`page is ${document.documentElement.scrollWidth}px wide in ${innerWidth}px`);
       for (const el of document.querySelectorAll('button, input, summary')) {
+        if (el.closest('.swaps.strip')) continue;                // a row to swipe through
         const r = el.getBoundingClientRect(), what = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30) || el.id;
         if (!r.width) continue;
         if (r.left < -1 || r.right > innerWidth + 1) out.push(`"${what}" sticks out sideways`);
@@ -835,6 +838,58 @@ test('two phones without a server, Both of you: refused first, then top and like
   await host.press('[data-act="start"]:not([disabled])'); await guest.see('.duel'); const S = await host.state(), from = k => S.tracks.filter(t => t.from === k).length;
   assert.equal(S.tracks.length, 15); assert.ok(from('both') >= 10, 'songs you both have come first');
   await host.press('.record'); await guest.see('.record.playing');
+});
+
+test('one player passes: the other has five seconds, then it is the year', async world => {
+  const phone = await Person.open(world, PHONE);
+  await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await signIn(phone, '.bar [data-act="signin"]', 'ann'); await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
+  await phone.press('.record'); await phone.see('.half.live');
+  await phone.press('[data-act="giveup"][data-p="0"]'); let from = Date.now(); await phone.see('.half.p1.live .hurry-left'); await phone.see('.half.p0 .hurry-left'); await phone.look('hurry');
+  // The menu stops the clock, and a buzz too.
+  await phone.press('[data-act="menu"]'); await phone.wait(5500); assert.equal((await phone.state()).phase, 'listen'); await phone.press('[data-act="closemenu"]');
+  await phone.press('[data-act="buzz"][data-p="1"]'); await phone.see('.answer.p1'); await phone.wait(2500); await phone.press('.answer [data-act="pass"]'); from = Date.now();
+  await phone.see('.half.p1.live .hurry-left'); await phone.see('.years .dial'); const took = Date.now() - from; assert.ok(took > 4000 && took < 6500, `the year came after ${took} ms`);
+  await phone.gone('.flash'); await sharedYears(phone, [0, 0]); await phone.press('[data-act="next"]');
+  // A pass and a wrong answer: at once. A pass that is taken back: no clock.
+  await phone.press('.record'); await phone.see('.half.live'); await phone.press('[data-act="giveup"][data-p="1"]'); await phone.wait(300); await phone.press('[data-act="giveup"][data-p="1"]'); await phone.gone('.hurry-left'); await phone.wait(5300); assert.equal((await phone.state()).phase, 'listen');
+  await phone.press('[data-act="giveup"][data-p="1"]'); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0'); await phone.type('#g-title', 'Totally Wrong'); await phone.press('.lock'); await phone.see('.years .dial'); assert.equal((await phone.state()).r.stage, 0);
+});
+
+test('switch game, one phone: from the menu, from the end screen, cancelled, and the names stay', async world => {
+  const phone = await Person.open(world, PHONE);
+  await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await phone.type('#name0', 'Ann'); await phone.type('#name1', 'Bo'); await signIn(phone, '.bar [data-act="signin"]', 'ann');
+  await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
+  await phone.press('.record'); await phone.see('.record.playing');
+  await phone.press('[data-act="menu"]'); assert.equal(await phone.page.locator('.dialog .swap').count(), GAMES.length); assert.ok(await phone.has('.swap[data-id="classic"][aria-pressed="true"]')); await phone.look('swap-menu');
+  await phone.press('.swap[data-id="bomb"]'); await phone.see('.table.bomb'); assert.ok(!await phone.has('.dialog')); assert.deepEqual((await phone.game()).names, ['Ann', 'Bo']);
+  assert.equal(await phone.page.evaluate(() => JSON.parse(sessionStorage.getItem('nd-session')).S ?? null), null);
+  // A cancelled switch leaves the game as it was, and that is still the game after a reload.
+  const was = await phone.game(); await phone.press('[data-act="menu"]'); assert.ok(await phone.has('.swap[data-id="bomb"][aria-pressed="true"]'));
+  world.spotify.slow = 1500; await phone.press('.swap[data-id="timeline"]'); await phone.press('.busy [data-act="cancel"]'); await phone.see('.table.bomb'); await phone.wait(1800); world.spotify.slow = 0;
+  assert.deepEqual((await phone.game()).tracks.map(t => t.title), was.tracks.map(t => t.title)); assert.equal(await phone.page.evaluate(() => JSON.parse(sessionStorage.getItem('nd-session')).draft.game), 'bomb');
+  await phone.press('[data-act="menu"]'); await phone.press('.swap[data-id="random"]'); await phone.see('.table:not(.bomb)'); let S = await phone.state();
+  assert.deepEqual([S.names, S.game, S.tracks.length], [['Ann', 'Bo'], 'random', 5]); assert.ok(S.tracks.some(t => t.clip.at > 0), 'starts somewhere in the song');
+  for (let i = 0; i < 5; i++) { await sharedRound(phone, i % 2); await phone.press('[data-act="next"]'); }
+  await phone.see('.over'); await phone.look('swap-over'); await phone.press('.over [data-act="games"]'); await phone.see('.swaps.all'); await phone.look('swap-end');
+  await phone.press('[data-act="closemenu"]'); await phone.gone('.dialog'); await phone.press('.over [data-act="games"]'); await phone.press('.swap[data-id="team"]'); await phone.see('.table.team');
+});
+
+test('switch game, two phones: the host and the guest can both do it, and play again', async world => {
+  const host = await Person.open(world, PHONE), guest = await Person.open(world, TALL);
+  await host.page.goto(world.hosted); await host.type('#name', 'Ann'); await host.press('[data-mode="duel"]'); await signIn(host, '.bar [data-act="signin"]', 'ann'); await host.press('[data-act="rounds"][data-n="5"]'); await host.press('[data-id="hard"]');
+  const code = await openRoom(host); await guest.page.goto(`${world.hosted}?room=${code}`); await guest.type('#name', 'Bo'); await guest.press('.sheet .btn.big'); await guest.see('.lobby.guest');
+  await host.press('[data-act="start"]:not([disabled])'); await guest.see('.duel'); await host.see('.duel');
+  const titles = async () => (await host.state()).tracks.map(t => t.title).join(), other = async old => { await host.page.waitForFunction(o => { const s = JSON.parse(sessionStorage.getItem('nd-session')).S; return s && s.tracks.map(t => t.title).join() !== o; }, old, { timeout: 15_000 }); return host.state(); };
+  // The host switches in the middle of the first song, while it plays.
+  let old = await titles(); await host.press('.record'); await guest.see('.record.playing');
+  await host.press('[data-act="menu"]'); assert.deepEqual(await host.page.$$eval('.dialog .swap', els => els.map(e => e.dataset.id)), ['classic', 'random']); await host.look('swap-duel-menu');
+  await host.press('.swap[data-id="random"]'); let S = await other(old); assert.deepEqual([S.game, S.round, S.names], ['random', 0, ['Ann', 'Bo']]);
+  await guest.see('.duel'); await guest.gone('.record.playing'); await duelRound(host, guest); assert.ok((await host.state()).scores.every(n => n > 0));
+  // The guest switches back.
+  old = await titles(); await guest.press('[data-act="menu"]'); assert.ok(await guest.has('.swap[data-id="random"][aria-pressed="true"]')); await guest.look('swap-duel-guest'); await guest.press('.swap[data-id="classic"]');
+  S = await other(old); assert.deepEqual([S.game, S.round, S.scores], ['classic', 0, [0, 0]]); await guest.see('.duel'); assert.ok(!await guest.has('.dialog'));
+  for (let i = 0; i < 5; i++) { await duelRound(host, guest); await host.press('[data-act="next"]'); if (i < 4) await guest.see('.duel'); }
+  await guest.see('.over'); await guest.look('swap-duel-over'); old = await titles(); await guest.press('.over [data-act="swap"]'); S = await other(old); assert.equal(S.game, 'classic'); await guest.see('.duel'); await host.see('.duel');
 });
 
 test('one phone, by genre: only those songs', async world => {

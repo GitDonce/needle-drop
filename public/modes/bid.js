@@ -168,7 +168,7 @@ function revealScreen(ctx) {
   const cell = p => html`<div class="p${p} ${L.to === p ? 'is-up' : ''}"><span class="nick">${names[p]}</span>
     ${L.to === p && html`<i>+${L.points}</i>`}<b data-score="${p}">${S.scores[p]}</b><small>of ${S.goal}</small></div>`;
   return html`<main class="reveal bid-reveal" data-key="bid-reveal${S.round}">
-    <div class="sleeve-wrap">${parts.sleeve(t)}</div>
+    <div class="sleeve-wrap">${parts.menu}${parts.sleeve(t)}</div>
     <div class="sheet">${parts.answer(t)}
       <p class="bid-line ${L.kind}">${line}</p>
       <div class="bid-score">${cell(0)}${cell(1)}</div>

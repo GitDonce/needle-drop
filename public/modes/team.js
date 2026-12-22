@@ -153,7 +153,7 @@ function overScreen(ctx) {
       <ol class="log">${S.log.map(s => html`<li><div><b>${s.title}</b><small>${[s.artist, s.year, s.note].filter(Boolean).join(', ')}</small></div><i class="team-plus">${s.points ? `+${s.points}` : '0'}</i></li>`)}</ol>
     </div>
     <footer class="bar"><button class="btn big" data-act="start">Play again</button>
-      <div class="row"><button class="btn plain" data-act="tosetup">Change game</button><button class="btn plain" data-act="leave">Home</button></div></footer></main>`;
+      <div class="row"><button class="btn plain" data-act="games">Switch game</button><button class="btn plain" data-act="tosetup">Songs</button><button class="btn plain" data-act="leave">Home</button></div></footer></main>`;
 }
 
 export function screen(ctx) {

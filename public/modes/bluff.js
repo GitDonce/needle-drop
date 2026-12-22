@@ -132,7 +132,7 @@ function reveal(ctx) {
     trusted: `${other} believed ${liar}.`, doubted: `${other} said Lie.`, skipped: 'Nobody scores.' }[r.kind];
   const won = r.got[0] ? 0 : r.got[1] ? 1 : -1;
   return html`<main class="reveal bluff-reveal" data-key="reveal${S.round}">
-    <div class="sleeve-wrap">${parts.sleeve(t)}</div>
+    <div class="sleeve-wrap">${parts.menu}${parts.sleeve(t)}</div>
     <div class="sheet">${parts.answer(t)}
       <div class="bluff-line ${won >= 0 ? `p${won}` : ''}">${mug(html, lied ? 'bluff-long' : r.kind === 'skipped' ? 'bluff-asleep' : '')}
         <div><b>${big}</b><span>${small}</span>${lied && said && html`<span>The lie: <q>${said.title}</q></span>`}</div>

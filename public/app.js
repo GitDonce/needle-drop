@@ -224,8 +224,12 @@ function show(v, quiet = false) {
     if (ui.deadline?.key !== key) ui.deadline = { key, at: Date.now() + ANSWER_MS + (v.r.tried.length ? 1200 : 0) };
   } else if (v.mode === 'duel' && v.phase === 'listen' && v.r.done[1 - me()] && !v.r.done[me()]) {      // the other one has answered
     const key = `${v.round}-${v.r.stage}`;
-    if (ui.deadline?.key !== key) ui.deadline = { key, at: Date.now() + ANSWER_MS };
+    if (ui.deadline?.key !== key) ui.deadline = { key, at: Date.now() + (v.r.passed?.[1 - me()] ? DUEL_PASS_MS : ANSWER_MS) };
   } else ui.deadline = null;
+  // One phone: after one pass the other player has a few seconds left. The clock runs on while longer parts play.
+  const passer = v.mode === 'shared' && v.phase === 'listen' && v.r.passed?.[0] !== v.r.passed?.[1] ? v.r.passed.indexOf(true) : -1;
+  if (passer < 0) ui.hurry = null;
+  else if (ui.hurry?.key !== `${v.round}-${passer}`) ui.hurry = { key: `${v.round}-${passer}`, p: 1 - passer, at: Date.now() + PASS_MS };
   if (ui.dial?.round !== v.round || ui.dial.low > v.yearMin) {
     const mid = Math.round((v.yearMin + v.yearMax) / 2);
     ui.dial = { round: v.round, low: v.yearMin, years: ui.dial?.round === v.round ? ui.dial.years : [mid, mid] };
@@ -238,7 +242,7 @@ function show(v, quiet = false) {
   ui.seen = v.seq;
   if (moved && app.role !== 'guest') knowChorus(app.S);
   if (quiet || !old || (app.role === 'guest' && !ownSound())) return;
-  if (moved && (v.phase === 'year' || v.phase === 'reveal')) chorusSoon(v.phase === 'year' ? 1100 : 200);
+  if (moved && (v.phase === 'year' || v.phase === 'reveal')) chorusSoon(v.phase === 'year' ? 700 : 200);
   if (v.last?.type === 'cancel' && old.phase === 'answer') {
     if (nextClip(v).from) autoPlay(450, true); else partOver();             // the rest of the clip that the buzz cut off
   } else if (v.phase === 'listen' && moved) autoPlay(old.round === v.round ? 1900 : 500, app.role === 'guest' && autoOn());
@@ -402,11 +406,11 @@ function celebrate(v, old) {
   }
   if (type === 'miss' || type === 'pass') {
     const next = v.phase === 'answer' ? `${v.names[v.r.turn]} can steal it` : v.phase === 'year' ? 'On to the year' : lastPart(v) ? 'Now it plays on' : `${v.ladder[v.r.stage] - v.ladder[v.r.stage - 1]} more seconds`;
-    if (type === 'miss') { if (mine) { flash(p, 'miss', 'Nope', me() === null ? next : ''); sfx('miss'); buzzPhone(20); } say(`${name} missed.`); }
-    else if (me() === null) { flash(p, 'pass', 'Pass', next); say(`${name} passed.`); }
+    if (type === 'miss') { if (mine) { flash(p, 'miss', 'Nope', me() === null ? next : '', 950); sfx('miss'); buzzPhone(20); } say(`${name} missed.`); }
+    else if (me() === null) { flash(p, 'pass', 'Pass', next, 800); say(`${name} passed.`); }
   }
   if (type === 'cancel') say(`${name} took the buzz back.`);
-  if (type === 'gaveup') { flash(0, 'pass', 'Pass', 'On to the year'); say('Both passed. On to the year.'); }
+  if (type === 'gaveup') { flash(0, 'pass', 'Pass', 'On to the year', 750); say('On to the year.'); }
   if (type === 'reveal') {
     sfx('reveal');
     const spot = [0, 1].filter(i => v.r.yearPts[i] === 60);
@@ -433,7 +437,7 @@ function flash(p, kind, big, small, ms = 1250, far = me() === null && p === 1) {
   const el = $('#flash');
   settle(ms - 200);                                          // nobody can aim at a button under it
   clearTimeout(flashTimer);
-  el.innerHTML = html`<div class="flash p${p} ${kind} ${far ? 'far' : ''}"><b>${big}</b>${small && html`<span>${small}</span>`}</div>`.s;
+  el.innerHTML = html`<div class="flash p${p} ${kind} ${far ? 'far' : ''}" style="animation-duration:${ms}ms"><b>${big}</b>${small && html`<span>${small}</span>`}</div>`.s;
   if (kind === 'hit') setTimeout(() => confetti(el.querySelector('b'), p ? '#ff5a3c' : '#1f3fd6'), 120);
   flashTimer = setTimeout(() => { el.innerHTML = ''; }, ms);
 }
@@ -446,6 +450,13 @@ function toast(message) {
 }
 
 setInterval(() => {
+  if (!ui.hurry || app.screen !== 'game') return;
+  if (app.menu || app.busy || document.hidden || audio.starting || audio.warming || audio.error) { ui.hurry.at = Math.max(ui.hurry.at, Date.now() + 2000); return; }     // the clock waits
+  const left = hurryLeft();
+  for (const el of document.querySelectorAll('.hurry-left')) el.textContent = left;
+  if (left <= 0) act(ui.hurry.p, { type: 'timeup' });
+}, 200);
+setInterval(() => {
   if (!ui.deadline || !answering()) return;
   // The clock waits while the phone asks whether the microphone may be used.
   if (voice.asking) { if (Date.now() - voice.asking < 20_000) { ui.deadline.at = Date.now() + ANSWER_MS; return; } voice.asking = 0; }
@@ -457,6 +468,8 @@ setInterval(() => {
   submitGuess();
 }, 250);
 const ANSWER_MS = 13_000;
+const PASS_MS = 5000, DUEL_PASS_MS = 6000;               // after the other player passed
+const hurryLeft = () => clamp(Math.ceil(((ui.hurry?.at ?? 0) - Date.now()) / 1000), 0, PASS_MS / 1000);
 const secondsLeft = () => clamp(Math.ceil(((ui.deadline?.at ?? 0) - Date.now()) / 1000), 0, ANSWER_MS / 1000);
 
 function submitGuess() {
@@ -517,7 +530,8 @@ async function startGame() {
     app.role = d.mode === 'duel' ? 'host' : 'shared';
     if (gameOf(d) === 'random') for (const t of tracks) t.clip = { ...t.clip, at: randomSpot(t.clip.length) };
     endPlay(); app.G = null;
-    app.S = newGame({ mode: d.mode, names, tracks, ladder: d.ladder });
+    app.S = newGame({ mode: d.mode, names, tracks, ladder: d.ladder }); app.S.game = gameOf(d);
+    if (app.role === 'host') app.room?.send({ t: 'new' });
     if (d.pool !== 'demo') remember(tracks);
     app.busy = ''; app.v = null; ui.dial = null;
     keepAwake(); changed(); improveYears(app.S);
@@ -625,6 +639,7 @@ function hear(d) {
   if (app.role === 'host') {
     if (d.t === 'hello') { app.peer = { on: true, name: cleanName(d.name, 'Player 2') }; save(); }
     if (d.t === 'pool') takePool(d);
+    if (d.t === 'swap' && app.S && app.screen === 'game' && !app.busy && gameById(d.game)?.classic) { toast(`${app.peer.name} picked ${gameById(d.game).name}`); swapTo(d.game); }
     if (d.t === 'refused' && !app.S) { app.peer.refused = true; render(); say(`Spotify does not know ${app.peer.name} yet.`); }
     if (d.t === 'act' && app.S && GUEST_ACTIONS.includes(d.a?.type)) {
       const { type, round, stage, title, artist, year } = d.a, line = s => String(s ?? '').slice(0, 120);
@@ -642,6 +657,7 @@ function hear(d) {
     if (d.gotPool) app.guest.pool = '';
     save();
   }
+  if (d.t === 'new' && app.screen === 'game') { stopClip(); audio.remote = null; app.v = null; app.screen = 'guest'; ui.dial = null; }     // a new game follows
   if (d.t === 'view' && d.v?.r && Array.isArray(d.v.names)) { app.peer.name = d.v.names[0]; keepAwake(); show(d.v, !app.v); }
   if (d.t === 'names' && Array.isArray(d.songs)) app.names = d.songs.slice(0, 100).filter(s => typeof s?.title === 'string' && Array.isArray(s.artists) && s.artists.length && s.artists.every(a => typeof a === 'string'));
   if (d.t === 'sound') {
@@ -857,7 +873,7 @@ const screens = {
           ${field('code', 'Have a code?', html`type="text" placeholder="ABCD" value="${app.code}" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" data-bind="code"`)}
           <button class="btn">Join</button></form>`}
       <details class="how"><summary>How to play</summary>
-        <p><b>Classic.</b> A song plays for a few seconds. Name the title or the artist. If nobody gets it, the song plays on after three seconds, for fewer points. You have 13 seconds to answer. Buzzed too early? Cancel, and the song plays on. If you both press Pass, you go straight to the year.</p>
+        <p><b>Classic.</b> A song plays for a few seconds. Name the title or the artist. If nobody gets it, the song plays on after three seconds, for fewer points. You have 13 seconds to answer. Buzzed too early? Cancel, and the song plays on. If one of you presses Pass, the other has 5 seconds, then you guess the year.</p>
         <p>After you buzz, say the answer out loud. Or type a few letters and tap the right one.</p>
         <p>Then both of you guess the year. Close counts, and so do typos. The chorus plays until the next song.</p>
         <p><b>Random spot.</b> The same, but the song starts somewhere in the middle.</p>
@@ -1067,7 +1083,7 @@ function tableScreen(v) {
   const out = p => live && !!r.passed?.[p];
   const passer = p => live && html`<button class="giveup p${p}" data-key="giveup${p}" data-act="giveup" data-p="${p}" aria-label="${v.names[p]}, ${out(p) ? 'take back the pass' : 'pass'}">${out(p) ? 'Undo' : 'Pass'}</button>`;
   const half = p => html`<button class="half p${p} buzzer ${live && !out(p) ? 'live' : ''}" data-key="half${p}" data-act="buzz" data-p="${p}" ${(!live || out(p)) && html`disabled`} aria-label="${v.names[p]}, buzz">
-    <span class="mid">${out(p) ? html`<b class="ready">Passed</b><small>If ${v.names[1 - p]} passes too, guess the year</small>` : live ? html`<b class="shout">Buzz</b>` : html`<b class="ready">${r.stage ? 'Play on' : 'Get ready'}</b><small>${audio.starting ? 'Dropping the needle' : audio.warming ? 'Getting Spotify ready' : 'Tap the record to play'}</small>`}</span>
+    <span class="mid">${out(p) ? html`<b class="ready">Passed</b><small>Year in <b class="hurry-left">${hurryLeft()}</b></small>` : live ? html`<b class="shout">Buzz</b>${out(1 - p) && html`<small><b class="hurry-left">${hurryLeft()}</b> seconds left</small>`}` : html`<b class="ready">${r.stage ? 'Play on' : 'Get ready'}</b><small>${audio.starting ? 'Dropping the needle' : audio.warming ? 'Getting Spotify ready' : 'Tap the record to play'}</small>`}</span>
     <span class="who"><span class="nick">${v.names[p]}</span>${tags(v, p)}<b data-score="${p}">${v.scores[p]}</b></span></button>`;
   return html`<main class="table">${upright}${half(1)}${half(0)}${passer(1)}${passer(0)}
     <div class="deck">${menuButton}${recordFor(v)}
@@ -1156,7 +1172,7 @@ function revealScreen(v) {
   const line = (label, pts) => html`<li class="${pts ? '' : 'none'}"><span>${label}</span><b>${pts ? `+${pts}` : 'none'}</b></li>`;
   const canHear = me() !== 1 || ownSound();
   return html`<main class="reveal" data-key="reveal${v.round}">${netBanner()}${scorebar(v)}
-    <div class="sleeve-wrap"><div class="sleeve ${now ? 'playing' : ''}"><div class="record">${disc({})}</div>
+    <div class="sleeve-wrap">${menuButton}<div class="sleeve ${now ? 'playing' : ''}"><div class="record">${disc({})}</div>
       ${cover ? html`<img src="${cover}" alt="Album cover">` : html`<div class="blank" aria-hidden="true"><span>${t.title}</span></div>`}</div></div>
     <div class="sheet"><div class="answer-text"><div><h1 class="${t.title.length > 26 ? 'long' : ''}">${t.title}</h1><p>${t.artists.join(', ')}</p>${t.anime && html`<p class="show">${t.anime}</p>`}${from && html`<p class="from">${from}</p>`}</div><b class="year-big">${t.year}</b></div>
       <div class="split">${[0, 1].map(p => html`<section class="p${p}" aria-label="${v.names[p]}"><h2><span>${v.names[p]}</span><b>+${(r.got[p].title ?? 0) + (r.got[p].artist ?? 0) + r.yearPts[p]}</b></h2>
@@ -1174,8 +1190,8 @@ function overScreen(v) {
     <div class="final">${[0, 1].map(p => html`<div class="p${p}"><span class="nick">${v.names[p]}</span><b>${v.scores[p]}</b></div>`)}</div>
     <div class="sheet"><h2>The songs</h2><ol class="log">${v.log.map(s => html`<li><div><b>${s.title}</b><small>${s.artist}, ${s.year}${s.skipped && ', skipped'}</small></div><i class="p0">${s.pts[0]}</i><i class="p1">${s.pts[1]}</i></li>`)}</ol></div>
     <footer class="bar">${problem(app.error)}
-      ${host ? html`<button class="btn big" data-act="start" ${app.role === 'host' && !app.peer.on && html`disabled`}>Play again</button>` : html`<p class="hint center">${app.peer.on ? `${v.names[0]} can start another game` : `${v.names[0]} is offline`}</p>`}
-      <div class="row">${host && html`<button class="btn plain" data-act="tosetup">Change songs</button>`}<button class="btn plain" data-act="leave">Home</button></div></footer></main>`;
+      ${host ? html`<button class="btn big" data-act="start" ${app.role === 'host' && !app.peer.on && html`disabled`}>Play again</button>` : html`<button class="btn big" data-act="swap" data-id="${nowPlaying()}" ${!app.peer.on && html`disabled`}>${app.peer.on ? 'Play again' : `${v.names[0]} is offline`}</button>`}
+      <div class="row"><button class="btn plain" data-act="games">Switch game</button>${host && html`<button class="btn plain" data-act="tosetup">Songs</button>`}<button class="btn plain" data-act="leave">Home</button></div></footer></main>`;
 }
 
 /* ---------- other games: each is one file in modes/, loaded when it is picked. CONTRACT.md in the main folder has the rules ---------- */
@@ -1220,6 +1236,19 @@ const RESERVE = 80;
 const sceneOf = (mode, S) => mode.scene ? mode.scene(S) : `${S.round}|${S.phase}`;
 const lookedUp = t => !t || t.clip.kind !== 'spotify' || !!t.fixedYear || !!t.yearChecked;
 
+// Stops the game that is on and starts another one. If no songs are found, or it is cancelled, the old game is still there.
+async function swapTo(id) {
+  if (!gameById(id) || app.busy) return;
+  app.menu = false; render();
+  if (app.role === 'host' && !app.peer.on) return toast(`${app.peer.name || 'The other player'} is offline`);
+  const { S, G } = app, before = app.draft.game;
+  stopClip(); stopVoice(); clearTimeout(autoTimer); ui.soon = false;
+  app.draft.game = id;
+  await startGame();
+  if (app.S !== S || app.G !== G) device.set('game', id);
+  else { app.draft.game = before; if (app.error && !$('main.over')) toast(app.error); }
+  save();
+}
 function endPlay() {
   if (!play) return;
   for (const t of play.timers) { clearTimeout(t); clearInterval(t); }
@@ -1517,7 +1546,7 @@ function partsFor(ctx, p) {
         <div class="sheet">${extra}${songs.length > 0 && html`<h2>${heading}</h2><ol class="log">${songs.map(s => html`<li><div><b>${s.title}</b><small>${[s.artist, s.year, s.note].filter(x => x || x === 0).join(', ')}</small></div>
           ${s.marks && [0, 1].map(i => html`<i class="p${i}">${s.marks[i]}</i>`)}</li>`)}</ol>`}</div>
         <footer class="bar">${problem(app.error)}<button class="btn big" data-act="start">Play again</button>
-          <div class="row"><button class="btn plain" data-act="tosetup">Change game</button><button class="btn plain" data-act="leave">Home</button></div></footer></main>`;
+          <div class="row"><button class="btn plain" data-act="games">Switch game</button><button class="btn plain" data-act="tosetup">Songs</button><button class="btn plain" data-act="leave">Home</button></div></footer></main>`;
     },
   };
 }
@@ -1536,11 +1565,19 @@ function playScreen() {
 }
 const gameAct = el => { if (play) guarded(() => play.mode.actions?.[el.dataset.m]?.(play.ctx, el)); };
 
+// Another game with one tap: the names, the songs and the room stay. On two phones both players can do it.
+const gameList = (act, look) => html`<div class="swaps ${look}" data-key="swaps" role="group" aria-label="Games">${GAMES.filter(g => g.classic || (app.role !== 'guest' && app.role !== 'host')).map(g => html`<button type="button" class="swap" data-key="${g.id}" data-act="${act}" data-id="${g.id}" aria-pressed="${yes(g.id === nowPlaying())}">${g.art}<b>${g.name}</b></button>`)}</div>`;
+const nowPlaying = () => app.G?.id ?? app.v?.game ?? gameOf(app.draft);
 function menuSheet() {
   const v = app.v, guest = app.role === 'guest';
+  if (app.menu === 'games') return html`<div class="overlay" data-key="games"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+    <h2 id="menu-title">Which game?</h2>${gameList('swap', 'all')}
+    <p class="hint">It starts right away. Names and song list stay.</p>
+    <button class="btn big" data-act="closemenu">Close</button></div></div>`;
   return html`<div class="overlay" data-key="menu"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="menu-title">
     <h2 id="menu-title">${v ? `Song ${v.round + 1} of ${v.total}` : app.G ? gameById(app.G.id).name : 'Menu'}</h2>
     ${app.room && app.role === 'host' && html`<p class="facts"><b>Room ${app.room.code}</b><button class="btn small plain" data-act="copy" data-text="${roomLink()}">${ui.copied ? 'Copied' : 'Copy link'}</button></p>`}
+    <h3>Switch game</h3>${gameList('swap', 'strip')}<p class="hint">Names and song list stay. The score starts again.</p>
     ${guest ? html`<h3>Where does the music play?</h3>${guestSound()}` : (v?.clip ?? app.G?.S.tracks[0]?.clip)?.kind === 'spotify' && html`<h3>Where does it play?</h3>${soundPicker()}${!signedIn() && html`<button class="btn" data-act="signin">Sign in to Spotify again</button>`}`}
     ${(app.role !== 'guest' || ownSound()) && html`<div class="row"><button class="btn small plain" data-act="autoplay" aria-pressed="${yes(autoOn())}">Auto play: ${autoOn() ? 'on' : 'off'}</button></div>`}
     ${app.G && gameById(app.G.id)?.how && html`<details class="how rules" data-key="rules"><summary>How to play</summary><p>${gameById(app.G.id).how}</p></details>`}
@@ -1620,6 +1657,13 @@ const actions = {
     go('setup'); tellLobby(); preload();
   },
   start: startGame,
+  games() { app.menu = 'games'; render(); $('.dialog .btn.big')?.focus({ preventScroll: true }); },
+  swap(el) {
+    const { id } = el.dataset;
+    if (app.role !== 'guest') return swapTo(id);
+    app.menu = false; render();
+    toast(app.room?.send({ t: 'swap', game: id }) ? `Starting ${gameById(id)?.name}` : 'No connection right now');
+  },
   cancel() { search++; app.busy = ''; render(); },
   async copy(el) {
     try { await navigator.clipboard.writeText(el.dataset.text); ui.copied = true; ui.copyFailed = false; say('Copied.'); setTimeout(() => { ui.copied = false; render(); }, 1800); }

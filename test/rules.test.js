@@ -113,9 +113,7 @@ test('shared phone: when both pass it goes on to the year, and points already wo
   assert.equal(a(0, { type: 'buzz' }), false, 'a player who passed is out');
   a(0, { type: 'giveup' }); assert.equal(S.r.passed[0], false, 'taken back');
   a(0, { type: 'giveup' }); a(1, { type: 'buzz' }); a(1, { type: 'guess', title: 'wrong' });
-  assert.deepEqual([S.round, S.r.stage, S.r.passed], [0, 1, [false, false]], 'one pass and one miss: a longer clip');
-  a(0, { type: 'heard' }); a(1, { type: 'giveup' }); a(0, { type: 'giveup' });
-  assert.deepEqual([S.round, S.phase, S.last.type, S.scores], [0, 'year', 'gaveup', [0, 0]]);
+  assert.deepEqual([S.round, S.r.stage, S.phase, S.scores], [0, 0, 'year', [0, 0]], 'one pass and one miss: nobody is left');
   a(0, { type: 'year', year: 2000 }); a(1, { type: 'year', year: 1970 }); assert.deepEqual([S.phase, S.scores], ['reveal', [60, 0]]); a(0, { type: 'next' });
   a(0, { type: 'heard' }); a(0, { type: 'buzz' }); a(0, { type: 'guess', title: 'halo' }); a(1, { type: 'guess' });
   assert.deepEqual([S.round, S.r.stage], [1, 1]);
@@ -129,6 +127,21 @@ test('shared phone: whoever passed stays out while the song goes on, until they 
   assert.deepEqual([S.r.stage, S.r.passed, a(1, { type: 'buzz' })], [1, [false, true], false]);
   a(1, { type: 'giveup' }); assert.equal(a(1, { type: 'buzz' }), true); a(1, { type: 'guess', title: 'wrong' }); a(0, { type: 'guess' });
   a(0, { type: 'heard' }); a(1, { type: 'giveup' }); a(0, { type: 'more' }); a(0, { type: 'heard' }); a(0, { type: 'giveup' }); assert.deepEqual([S.last.type, S.phase], ['gaveup', 'year']);
+});
+
+test('one pass and no answer in time: on to the year', () => {
+  const S = game('shared'), a = (p, x) => apply(S, p, { round: S.round, ...x });
+  a(0, { type: 'heard' }); assert.equal(a(1, { type: 'timeup' }), false, 'nobody passed');
+  a(0, { type: 'giveup' }); a(0, { type: 'giveup' }); assert.equal(a(1, { type: 'timeup' }), false, 'taken back');
+  a(0, { type: 'giveup' }); a(1, { type: 'buzz' }); assert.equal(a(1, { type: 'timeup' }), false, 'someone is answering'); a(1, { type: 'guess' });
+  assert.equal(a(1, { type: 'timeup' }), true); assert.deepEqual([S.phase, S.last.type], ['year', 'gaveup']);
+});
+
+test('two phones: a pass is known to the other phone, a real guess is not a pass', () => {
+  const S = game('duel'), a = (p, x) => apply(S, p, { round: S.round, ...x });
+  a(0, { type: 'heard' }); a(0, { type: 'guess', title: '', artist: '' }); assert.deepEqual(viewFor(S, 1).r.passed, [true, false]);
+  a(1, { type: 'guess', title: 'nope' }); assert.deepEqual([S.r.stage, S.r.passed], [1, [false, false]]);
+  a(1, { type: 'heard' }); a(1, { type: 'guess', title: 'nope' }); assert.deepEqual(viewFor(S, 0).r.passed, [false, false]);
 });
 
 test('anime songs: the show is the second answer, under any of its names, and the title in any spelling', () => {

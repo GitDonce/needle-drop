@@ -64,11 +64,15 @@ These are the rules of Classic, the first choice under "Which game?".
 - **Two phones:** each player has the whole screen. You both guess at every clip, and both can score. Once one of you has answered, the other has 13 seconds.
 - **One phone:** buzz first and answer within 45 seconds. If you miss something, the other player can steal it. In the Random spot game, songs start somewhere in the middle. When the guessing is over, the chorus plays until the next song. It is found with timed lyrics from lrclib.net (title and artist are sent there), or guessed from the length of the song.
 
-If you buzzed too early, Cancel takes it back and the song plays on. If you both press Pass while listening, you go straight to guessing the year.
+If you buzzed too early, Cancel takes it back and the song plays on. If one of you presses Pass while listening, the other has 5 seconds to buzz, then you both guess the year. If you both pass, or the other one guesses wrong, it goes there at once. On two phones a pass gives the other player 6 seconds instead of 13.
 
 Tap Speak to answer by voice (the phone's own speech recognition, from Apple or Google), or type a few letters and pick a suggestion. When the far player answers, the screen turns to them.
 - Typos are fine. One of title or artist is enough to score.
 - If a year is wrong, fix it with "Wrong year?" after the answer. The points follow.
+
+## Switching games
+
+Tap the menu during a game, or "Switch game" at the end, and tap another game. It starts at once. Your names and song list stay, and the score starts again. On two phones both of you can do this, between Classic and Random spot. "Songs" at the end goes back to the setup.
 
 ## The other games
 

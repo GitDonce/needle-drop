@@ -8,7 +8,7 @@ and the longer rule shown under "How to play" (`how`). A game file never imports
 What the shell (`public/app.js`, section "other games") already does, so a game does not build it again: the "Which game?" picker,
 names, song pools, sign-in, where the sound plays, the menu (leave, change sound), wake lock, loading the game's file and CSS only
 when it is picked, finding songs, topping them up, looking up first release years, saving after every action, bringing the game
-back after a reload, the sound and confetti of the end screen, Play again / Change game / Home.
+back after a reload, the sound and confetti of the end screen, Play again / Switch game / Songs / Home.
 
 ## 1. What `public/modes/<id>.js` exports
 
