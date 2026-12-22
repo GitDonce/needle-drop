@@ -1,8 +1,8 @@
 // Blurry cover: the album cover lies in the middle as a few huge pixels and gets sharper in five steps while the song plays.
 // Whoever knows it slams their half: picture and song freeze and that player picks from four titles. The earlier, the more points.
 // A wrong pick, or none in time, locks that player out and it goes on for the other alone.
-import { showTitle } from '../match.js?v=202612222104-3fb60e';
-import { distractors } from './quick.js?v=202612222104-3fb60e';
+import { showTitle } from '../match.js?v=202612222150-49e9f8';
+import { distractors } from './quick.js?v=202612222150-49e9f8';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 
@@ -131,7 +131,7 @@ export function screen(ctx) {
   }
   const t = S.tracks[S.round], r = S.result, s = ctx.sound();
   if (S.phase === 'reveal') return html`<main class="reveal cover-reveal" data-key="reveal${S.round}">
-    <div class="sleeve-wrap">${parts.sleeve(t)}</div>
+    <div class="sleeve-wrap">${parts.menu}${parts.sleeve(t)}</div>
     <div class="sheet"><p class="cover-line ${r.by === null ? '' : `cover-by${r.by}`}">${r.by !== null ? html`<b>+${r.pts}</b> ${names[r.by]} got it` : r.why === 'skipped' ? 'Skipped' : 'Nobody got it'}</p>
       ${parts.answer(t)}
       <div class="cover-scores">${[0, 1].map(p => html`<span class="p${p}"><i>${names[p]}</i><b>${S.scores[p]}</b></span>`)}<small>to ${S.goal}</small></div>

@@ -1,6 +1,6 @@
 // The rules. State is plain JSON, so it can be saved, restored and sent between phones.
-import { norm, titleForms, titleOk, artistOk, showTitle, secondNames } from './match.js?v=202612222104-3fb60e';
-import { SONGS, GENRES, ANIME } from './songs.js?v=202612222104-3fb60e';
+import { norm, titleForms, titleOk, artistOk, showTitle, secondNames } from './match.js?v=202612222150-49e9f8';
+import { SONGS, GENRES, ANIME } from './songs.js?v=202612222150-49e9f8';
 
 export const LADDERS = { easy: [5, 10, 15, 20, 30], normal: [2, 5, 10, 20, 30], hard: [1, 2, 4, 8, 16] };
 export const POINTS = [100, 80, 60, 40, 20];   // for the title, and again for the artist
@@ -87,6 +87,10 @@ export function apply(S, p, a) {
       r.passed[p] = !r.passed[p];
       if (r.passed[0] && r.passed[1]) { S.phase = 'year'; note(S, { type: 'gaveup' }); }   // nobody knows it: on to the year
       return true;
+    case 'timeup':   // one player passed and the other let the time run out: on to the year
+      if (!shared || S.phase !== 'listen' || r.passed[0] === r.passed[1]) return false;
+      S.phase = 'year'; note(S, { type: 'gaveup' });
+      return true;
     case 'more': {
       if (!shared || S.phase !== 'listen' || !r.heard) return false;
       const { passed } = r;
@@ -104,10 +108,11 @@ export function apply(S, p, a) {
         check(S, p, a); r.tried.push(p);
         if (complete(S, p)) S.phase = 'year', r.turn = null;
         else if (!r.tried.includes(1 - p) && !r.passed[1 - p]) r.turn = 1 - p;   // the other player may steal what is left
+        else if (r.passed[1 - p]) S.phase = 'year', r.turn = null;               // nobody is left to guess
         else advance(S);
       } else {
         if (S.phase !== 'listen' || r.done[p]) return false;
-        check(S, p, a); r.done[p] = true;
+        check(S, p, a); r.done[p] = true; r.passed[p] = S.last.type === 'pass';
         if (r.done[0] && r.done[1]) advance(S);
       }
       return true;

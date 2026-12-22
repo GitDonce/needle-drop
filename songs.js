@@ -1,7 +1,7 @@
 // Built-in song lists and the pickers that draw from them. No browser APIs, so tests can import it.
-import { norm, titleForms } from './match.js?v=202612222104-3fb60e';
-import { GENRES as GENRE_TEXT } from './genres.js?v=202612222104-3fb60e';
-import { ANIME_TEXT } from './anime.js?v=202612222104-3fb60e';
+import { norm, titleForms } from './match.js?v=202612222150-49e9f8';
+import { GENRES as GENRE_TEXT } from './genres.js?v=202612222150-49e9f8';
+import { ANIME_TEXT } from './anime.js?v=202612222150-49e9f8';
 
 // One song per line: year | title | artist; second artist
 // The year is the first release (single or album, whichever came first) of that artist's own recording.

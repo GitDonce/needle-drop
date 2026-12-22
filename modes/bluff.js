@@ -2,8 +2,8 @@
 // false ones, picks which one to claim (the truth is a choice too) and lays the phone back. The song plays from its middle and
 // the other player says "True" or "Lie". Fooled: the liar scores 2, or 3 for a lie that was believed. Seen through: the other
 // scores 2, and after a caught lie may name the real song among the two that are left for 1 more. First to 10.
-import { showTitle } from '../match.js?v=202612222104-3fb60e';
-import { distractors } from './quick.js?v=202612222104-3fb60e';
+import { showTitle } from '../match.js?v=202612222150-49e9f8';
+import { distractors } from './quick.js?v=202612222150-49e9f8';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 
@@ -132,7 +132,7 @@ function reveal(ctx) {
     trusted: `${other} believed ${liar}.`, doubted: `${other} said Lie.`, skipped: 'Nobody scores.' }[r.kind];
   const won = r.got[0] ? 0 : r.got[1] ? 1 : -1;
   return html`<main class="reveal bluff-reveal" data-key="reveal${S.round}">
-    <div class="sleeve-wrap">${parts.sleeve(t)}</div>
+    <div class="sleeve-wrap">${parts.menu}${parts.sleeve(t)}</div>
     <div class="sheet">${parts.answer(t)}
       <div class="bluff-line ${won >= 0 ? `p${won}` : ''}">${mug(html, lied ? 'bluff-long' : r.kind === 'skipped' ? 'bluff-asleep' : '')}
         <div><b>${big}</b><span>${small}</span>${lied && said && html`<span>The lie: <q>${said.title}</q></span>`}</div>

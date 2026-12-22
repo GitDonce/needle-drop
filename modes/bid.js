@@ -1,7 +1,7 @@
 // Bid: name that tune. Both see a clue, then dare each other down a ladder of seconds: "I can name it in 5".
 // Whoever is told "Prove it" hears exactly that long and says or types the title or the artist.
 // Right: the points of that rung. Wrong: the other player takes them. CONTRACT.md has the rules for this file.
-import { norm, titleOk, artistOk, showTitle } from '../match.js?v=202612222104-3fb60e';
+import { norm, titleOk, artistOk, showTitle } from '../match.js?v=202612222150-49e9f8';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 
@@ -168,7 +168,7 @@ function revealScreen(ctx) {
   const cell = p => html`<div class="p${p} ${L.to === p ? 'is-up' : ''}"><span class="nick">${names[p]}</span>
     ${L.to === p && html`<i>+${L.points}</i>`}<b data-score="${p}">${S.scores[p]}</b><small>of ${S.goal}</small></div>`;
   return html`<main class="reveal bid-reveal" data-key="bid-reveal${S.round}">
-    <div class="sleeve-wrap">${parts.sleeve(t)}</div>
+    <div class="sleeve-wrap">${parts.menu}${parts.sleeve(t)}</div>
     <div class="sheet">${parts.answer(t)}
       <p class="bid-line ${L.kind}">${line}</p>
       <div class="bid-score">${cell(0)}${cell(1)}</div>

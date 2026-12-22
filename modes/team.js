@@ -2,8 +2,8 @@
 // time, four options each: one names the song, the other picks the year, and they swap after every song. Both right
 // scores times the combo, one right scores once, none costs one of three shared hearts. Every fifth song is a boss:
 // half the time, double points. The game ends when the hearts are gone; the best score is kept on the phone.
-import { showTitle } from '../match.js?v=202612222104-3fb60e';
-import { distractors } from './quick.js?v=202612222104-3fb60e';
+import { showTitle } from '../match.js?v=202612222150-49e9f8';
+import { distractors } from './quick.js?v=202612222150-49e9f8';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 
@@ -153,7 +153,7 @@ function overScreen(ctx) {
       <ol class="log">${S.log.map(s => html`<li><div><b>${s.title}</b><small>${[s.artist, s.year, s.note].filter(Boolean).join(', ')}</small></div><i class="team-plus">${s.points ? `+${s.points}` : '0'}</i></li>`)}</ol>
     </div>
     <footer class="bar"><button class="btn big" data-act="start">Play again</button>
-      <div class="row"><button class="btn plain" data-act="tosetup">Change game</button><button class="btn plain" data-act="leave">Home</button></div></footer></main>`;
+      <div class="row"><button class="btn plain" data-act="games">Switch game</button><button class="btn plain" data-act="tosetup">Songs</button><button class="btn plain" data-act="leave">Home</button></div></footer></main>`;
 }
 
 export function screen(ctx) {
