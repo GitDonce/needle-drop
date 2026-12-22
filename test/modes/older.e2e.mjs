@@ -91,7 +91,7 @@ export default function ({ test, assert, startMode, PHONE, TALL }) {
     S = await phone.game();
     assert.deepEqual(S.result.right, [true, true]); assert.deepEqual(S.scores, [1, 1]);
     // "Wrong year?" until the song lands on the other side of the card: both are wrong now.
-    const t = S.tracks[S.round], steps = Math.abs(t.year - S.card) + 1, n = t.year > S.card ? '-1' : '1';
+    const t = S.tracks[S.round], steps = Math.abs(t.year - S.card) + 1, n = t.year >= S.card ? '-1' : '1';
     for (let i = 0; i < steps; i++) await phone.press(`[data-act="fixyear"][data-n="${n}"]`);
     await phone.until(() => JSON.parse(sessionStorage.getItem('nd-session')).G.S.result.right.every(x => !x));
     S = await phone.game();
