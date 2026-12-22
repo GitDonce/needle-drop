@@ -1,5 +1,5 @@
 // Built-in song lists and the pickers that draw from them. No browser APIs, so tests can import it.
-import { norm, titleForms } from './match.js?v=202612221924-42256c';
+import { norm, titleForms } from './match.js?v=202612221929-b0607f';
 
 // One song per line: year | title | artist; second artist
 // The year is the first release (single or album, whichever came first) of that artist's own recording.

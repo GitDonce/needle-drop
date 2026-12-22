@@ -1,10 +1,10 @@
-import { newGame, apply, viewFor, setYear, LADDERS } from './engine.js?v=202612221924-42256c';
-import { SONGS, pickHits, pickYears, mixPools, songKey } from './songs.js?v=202612221924-42256c';
-import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from './answers.js?v=202612221924-42256c';
-import * as spotify from './spotify.js?v=202612221924-42256c';
-import * as sound from './sound.js?v=202612221924-42256c';
-import { Room } from './net.js?v=202612221924-42256c';
-import { findChorus, guessChorus, randomSpot } from './chorus.js?v=202612221924-42256c';
+import { newGame, apply, viewFor, setYear, LADDERS } from './engine.js?v=202612221929-b0607f';
+import { SONGS, pickHits, pickYears, mixPools, songKey } from './songs.js?v=202612221929-b0607f';
+import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from './answers.js?v=202612221929-b0607f';
+import * as spotify from './spotify.js?v=202612221929-b0607f';
+import * as sound from './sound.js?v=202612221929-b0607f';
+import { Room } from './net.js?v=202612221929-b0607f';
+import { findChorus, guessChorus, randomSpot } from './chorus.js?v=202612221929-b0607f';
 
 const $ = s => document.querySelector(s);
 const NOW = new Date().getFullYear();
@@ -237,7 +237,6 @@ function show(v, quiet = false) {
   if (moved && app.role !== 'guest') knowChorus(app.S);
   if (quiet || !old || app.role !== 'shared') return;
   if (moved && (v.phase === 'year' || v.phase === 'reveal')) chorusSoon(v.phase === 'year' ? 1100 : 200);
-  if (v.phase === 'answer' && (moved || old.r.turn !== v.r.turn)) voiceSoon(old.phase === 'listen' ? 0 : 1300);
   if (v.last?.type === 'cancel' && old.phase === 'answer') {
     if (nextClip(v).from) autoPlay(450, true); else partOver();             // the rest of the clip that the buzz cut off
   } else if (v.phase === 'listen' && moved) autoPlay(old.round === v.round ? 1900 : 500);
@@ -245,7 +244,7 @@ function show(v, quiet = false) {
 
 // The next clip starts by itself. Only the first one of a game needs a tap, which also unlocks the sound.
 let autoTimer = 0;
-const autoOn = () => device.get('auto') !== false, voiceOn = () => canListen() && device.get('voice') !== false;
+const autoOn = () => device.get('auto') !== false;
 function autoPlay(ms, goOn = false) {
   if (!autoOn() && !goOn) return;
   const { round, r: { stage } } = app.v;
@@ -304,19 +303,6 @@ const voice = { state: 'off', text: '', id: 0, tries: 0, stop: null, timer: 0, a
 function stopVoice() {
   voice.id++; clearTimeout(voice.timer); voice.stop?.();
   Object.assign(voice, { state: 'off', text: '', stop: null, asking: 0 });
-}
-let fingerDown = false;
-for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { fingerDown = false; }, true);
-addEventListener('pointerdown', () => { fingerDown = true; }, true);
-
-// Phones open the microphone only when a tap ends, and the buzzer already reacts when it starts.
-function voiceSoon(ms) {
-  voice.tries = 0;
-  if (!voiceOn()) return;
-  const id = voice.id, start = () => { if (id === voice.id && app.v?.phase === 'answer' && !app.menu) startVoice(); };
-  if (ms || !fingerDown) { voice.timer = setTimeout(start, ms); return; }
-  addEventListener('pointerup', start, { once: true });
-  voice.timer = setTimeout(start, 700);
 }
 const inputs = () => ['title', 'artist'].map(part => [part, $(`#g-${part}`)]).filter(([, el]) => el);
 const emptyParts = () => inputs().filter(([, el]) => !el.value.trim()).map(([part]) => part);
@@ -1049,7 +1035,7 @@ function answerScreen(v) {
     blocked: html`<b>The microphone is off</b><small>Tap Speak and allow it, or type</small>`,
     silent: html`<b>Did not catch that</b><small>Tap Speak to try again, or type</small>`,
     unsure: html`<b>Is that right?</b><small>Fix it, speak again or lock it in</small>`,
-    off: html`<b>${typed ? '' : `Type ${ui.field === 'title' ? 'the song' : 'the artist'}`}</b><small>${typed ? '' : 'A few letters are enough'}</small>`,
+    off: typed ? '' : canListen() ? html`<b>Tap Speak and say it</b><small>Or type a few letters</small>` : html`<b>Type ${ui.field === 'title' ? 'the song' : 'the artist'}</b><small>A few letters are enough</small>`,
   }[voice.state];
   return html`<main class="answer p${p} ${ui.ownKeys ? 'own' : ''}" data-key="answer${v.round}-${v.r.stage}-${p}">
     <header><div><p>${steal ? 'Steal it' : 'Your answer'}</p><h1>${v.names[p]}</h1></div><span id="clock" class="clock ${left <= 5 ? 'late' : ''}" role="timer" aria-label="Seconds left">${left}</span></header>
@@ -1057,7 +1043,7 @@ function answerScreen(v) {
       ${guessFields(v, p)}
       <div class="helper ${voice.state}" data-key="helper">${picks.length ? picks.map(name => html`<button type="button" class="pick" data-key="pick-${name}" data-act="pick" data-name="${name}"><span>${name}</span></button>`) : html`<div class="status" role="status">${voice.state === 'on' && html`<i class="ear">${mic}</i>`}<span>${status}</span></div>`}</div>
       ${!ui.ownKeys && keyboard()}
-      <div class="row"><button type="button" class="btn plain" data-key="pass" data-act="pass">${steal ? 'Pass' : 'Cancel'}</button>${canListen() && html`<button type="button" class="btn plain speak" data-key="speak" data-act="speak" ${voice.state === 'on' && html`disabled`}>${mic}Speak</button>`}<button class="btn lock ${voice.state === 'lock' ? 'soon' : ''}" data-key="lock">Lock it in</button></div></form></main>`;
+      <div class="row"><button type="button" class="btn plain" data-key="pass" data-act="pass">${steal ? 'Pass' : 'Cancel'}</button>${canListen() && html`<button type="button" class="btn plain speak ${voice.state === 'off' && !typed ? 'ask' : ''}" data-key="speak" data-act="speak" ${voice.state === 'on' && html`disabled`}>${mic}Speak</button>`}<button class="btn lock ${voice.state === 'lock' ? 'soon' : ''}" data-key="lock">Lock it in</button></div></form></main>`;
 }
 
 function yearsScreen(v) {
@@ -1127,7 +1113,7 @@ function menuSheet() {
     <h2 id="menu-title">${v ? `Song ${v.round + 1} of ${v.total}` : 'Menu'}</h2>
     ${app.room && app.role === 'host' && html`<p class="facts"><b>Room ${app.room.code}</b><button class="btn small plain" data-act="copy" data-text="${roomLink()}">${ui.copied ? 'Copied' : 'Copy link'}</button></p>`}
     ${guest ? html`<h3>Where does the music play?</h3>${guestSound()}` : v?.clip.kind === 'spotify' && html`<h3>Where does it play?</h3>${soundPicker()}${!signedIn() && html`<button class="btn" data-act="signin">Sign in to Spotify again</button>`}`}
-    ${app.role === 'shared' && html`<div class="row"><button class="btn small plain" data-act="autoplay" aria-pressed="${yes(autoOn())}">Auto play: ${autoOn() ? 'on' : 'off'}</button>${canListen() && html`<button class="btn small plain" data-act="usevoice" aria-pressed="${yes(voiceOn())}">Voice: ${voiceOn() ? 'on' : 'off'}</button>`}</div>`}
+    ${app.role === 'shared' && html`<div class="row"><button class="btn small plain" data-act="autoplay" aria-pressed="${yes(autoOn())}">Auto play: ${autoOn() ? 'on' : 'off'}</button></div>`}
     <button class="btn big" data-act="closemenu">Keep playing</button>
     <button class="btn plain danger" data-act="leave">Leave the game</button></div></div>`;
 }
@@ -1225,7 +1211,6 @@ const actions = {
     ui.field = next; render();
   },
   autoplay() { device.set('auto', !autoOn()); render(); },
-  usevoice() { device.set('voice', !voiceOn()); if (!voiceOn()) stopVoice(); render(); },
   next() { act(me() ?? 0, { type: 'next' }); },
 };
 
