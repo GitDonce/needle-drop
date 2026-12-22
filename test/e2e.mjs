@@ -7,7 +7,7 @@ import http from 'node:http';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync } from 'node:fs';
 import { PeerServer } from 'peer';
 import { createServer, lanAddress } from '../server.js';
 import { SONGS, ANIME, GENRES, songKey } from '../public/songs.js';
@@ -59,7 +59,7 @@ const FAKE_SDK = `
     async connect() { this.options.getOAuthToken(token => setTimeout(() => this.on.ready({ device_id: 'web-' + token.split('-')[1] }), 80)); return true; }
     disconnect() { s.paused = true; }
     async activateElement() { s.taps.push(navigator.userActivation.isActive); }
-    async resume() { if (s.paused && s.uri) { s.since = performance.now() - s.at; s.paused = false; } }
+    async resume() { if (s.paused && s.uri && !s.dead) { s.since = performance.now() - s.at; s.paused = false; } }
     async pause() { if (!s.paused) { s.at = position(); s.paused = true; s.log.push({ pausedAt: s.at }); } }
     async getCurrentState() { return s.uri && { paused: s.paused, loading: false, position: position(), track_window: { current_track: { uri: s.uri } } }; }
   } };
@@ -199,6 +199,8 @@ class Person {
   }
   wait(ms) { return this.page.waitForTimeout(ms); }
   state() { return this.page.evaluate(() => JSON.parse(sessionStorage.getItem('nd-session'))?.S); }
+  // The saved state of a game other than Classic.
+  game() { return this.page.evaluate(() => JSON.parse(sessionStorage.getItem('nd-session'))?.G?.S); }
   until(check, arg) { return this.page.waitForFunction(check, arg); }
   // Nothing sticks out sideways, and everything that can be tapped is big enough for a thumb.
   async look(name) {
@@ -557,8 +559,8 @@ test('one phone: buzz and say it, songs start by themselves, the far player gets
 
 test('one phone: songs from a random spot, and the chorus until the next one', async world => {
   const phone = await Person.open(world, PHONE, { auto: true });
-  await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await phone.press('[data-act="begin"][data-id="random"]'); await signIn(phone, '.bar [data-act="signin"]', 'ann');
-  assert.equal(await phone.page.getAttribute('[data-act="begin"][data-id="random"]', 'aria-pressed'), 'true', 'kept through the sign-in'); await phone.look('random-setup');
+  await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await phone.press('[data-act="game"][data-id="random"]'); await signIn(phone, '.bar [data-act="signin"]', 'ann');
+  assert.equal(await phone.page.getAttribute('[data-act="game"][data-id="random"]', 'aria-pressed'), 'true', 'kept through the sign-in'); await phone.look('random-setup');
   await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
   let S = await phone.state(); const spots = S.tracks.map(t => t.clip.at), starts = async uri => (await heardClips(phone)).filter(e => e.start === uri).map(e => e.from / 1000);
   assert.ok(spots.every(at => at >= 20 && at <= 155) && new Set(spots).size > 1, `spots ${spots}`);
@@ -927,6 +929,408 @@ test('one phone, Both of you: one player has no top songs yet', async world => {
 });
 
 /* ---------- running them ---------- */
+
+/* ---------- the other games ---------- */
+
+// Opens a phone, picks a game and starts it with demo tunes, or with Big hits when the world has a client ID.
+async function startMode(world, id, { device = PHONE, names = ['Ann', 'Bo'], options = {} } = {}) {
+  const phone = await Person.open(world, device);
+  await phone.page.goto(world.origin); await phone.see('.modes');
+  await phone.type('#name', names[0]); await phone.press('[data-act="new"][data-mode="shared"]');
+  await phone.type('#name1', names[1]);
+  await phone.press(`.game[data-id="${id}"]`); await phone.see(`.game[data-id="${id}"][aria-pressed="true"]`);
+  for (const [key, value] of Object.entries(options)) await phone.press(`[data-act="opt"][data-opt="${key}"][data-value="${value}"]`);
+  if (await phone.has('[data-act="signin"]')) await signIn(phone, '[data-act="signin"]', 'ann'); else if (!await phone.has('.card.hits')) await phone.press('.card.demo');
+  await phone.press('[data-act="start"]'); await phone.gone('.busy'); await phone.gone('.setup');
+  return phone;
+}
+const stubGame = async (phone, id) => (await phone.page.locator(`main.table.${id} .${id}-know, main.table.${id} .record`).count()) > 0;
+
+test('games: the picker, a game with its own choice, reload, play again, and back to Classic', { clientId: '' }, async world => {
+  const phone = await Person.open(world, PHONE);
+  await phone.page.goto(world.origin); await phone.see('.modes');
+  await phone.type('#name', 'Ann'); await phone.press('[data-act="new"][data-mode="shared"]');
+  assert.deepEqual(await phone.page.$$eval('.game b', els => els.map(e => e.textContent)), ['Classic', 'Random spot', 'Timeline', 'Bid', 'Quick pick', 'Older or newer']);
+  assert.equal(await phone.page.getAttribute('.game[data-id="classic"]', 'aria-pressed'), 'true', 'Classic is the first choice');
+  assert.ok(await phone.has('[data-key="rounds"]') && await phone.has('[data-key="level"]'), 'Classic has its own two choices');
+  await phone.look('game picker');
+  await phone.press('.game[data-id="quick"]'); await phone.see('.game[data-id="quick"][aria-pressed="true"]');
+  await phone.gone('[data-key="rounds"]'); assert.ok(!await phone.has('[data-key="level"]'), 'no clip lengths for a game that has none');
+  if (await phone.has('[data-act="opt"]')) await phone.look('game choices');
+  // The choice is remembered on this phone, also after the page is closed.
+  await phone.page.reload(); await phone.see('.game[data-id="quick"][aria-pressed="true"]');
+  assert.equal(await phone.page.evaluate(() => JSON.parse(localStorage.getItem('nd-game'))), 'quick');
+  await phone.press('.card.demo'); await phone.press('[data-act="start"]'); await phone.gone('.setup'); await phone.see('main:not(.wait)');
+  const S = await phone.game();
+  assert.ok(Array.isArray(S.tracks) && S.tracks.length >= 2 && Number.isInteger(S.round) && typeof S.phase === 'string', 'the saved game has tracks, round and phase');
+  assert.equal(await phone.state(), null, 'no Classic game beside it');
+  // A reload brings the same game back, with the same songs.
+  await phone.page.reload(); await phone.see('main:not(.wait):not(.home):not(.setup)');
+  assert.deepEqual((await phone.game()).tracks.map(t => t.title), S.tracks.map(t => t.title));
+  // The menu leaves it, and Classic still plays.
+  if (await phone.has('[data-act="menu"]')) {
+    await phone.press('[data-act="menu"]'); await phone.see('.dialog'); await phone.look('game menu');
+    assert.equal(await phone.text('#menu-title'), 'Quick pick');
+    await phone.press('[data-act="leave"]'); await phone.see('.home');
+    assert.equal(await phone.page.evaluate(() => sessionStorage.getItem('nd-session')), null);
+    await phone.press('[data-act="new"][data-mode="shared"]');
+  } else { await phone.page.evaluate(() => sessionStorage.clear()); await phone.page.reload(); await phone.press('[data-act="new"][data-mode="shared"]'); }
+  await phone.press('.game[data-id="classic"]'); await phone.see('[data-key="rounds"]');
+  await phone.type('#name1', 'Bo'); await phone.press('.card.demo'); await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-act="start"]');
+  await phone.see('.table'); await sharedRound(phone, 0); await next(phone);
+  assert.equal((await phone.state()).round, 1);
+});
+
+test('games: a game whose file is missing says so and leaves Classic alone', { clientId: '' }, async world => {
+  const phone = await Person.open(world, PHONE);
+  await phone.context.route(/modes\/older\.js/, route => route.fulfill({ status: 404, body: 'gone' }));
+  await phone.page.goto(world.origin); await phone.see('.modes');
+  await phone.press('[data-act="new"][data-mode="shared"]'); await phone.press('.game[data-id="older"]');
+  await phone.see('.problem'); assert.match(await phone.text('.problem'), /Older or newer could not be loaded/);
+  await phone.press('.card.demo'); await phone.press('[data-act="start"]'); await phone.see('.problem');
+  assert.ok(await phone.has('.setup'), 'still on the setup screen');
+  // The same after a reload in the middle of that game.
+  await phone.page.evaluate(() => { const s = JSON.parse(sessionStorage.getItem('nd-session')); s.screen = 'play'; s.G = { id: 'older', names: ['A', 'B'], S: { tracks: [], round: 0, phase: 'x' }, local: {}, reserve: [] }; sessionStorage.setItem('nd-session', JSON.stringify(s)); });
+  await phone.page.reload(); await phone.see('.setup .problem');
+  await phone.press('.game[data-id="classic"]'); await phone.gone('.problem');
+  await phone.press('.card.demo'); await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-act="start"]');
+  await phone.see('.table'); await sharedRound(phone, 1);
+});
+
+test('games: Spotify songs are topped up, never repeat, and get their first release year', async world => {
+  const sameStart = (later, first) => assert.deepEqual(later.tracks.slice(0, first.tracks.length).map(t => t.clip.uri), first.tracks.map(t => t.clip.uri), 'the songs that were there keep their places');
+  const noRepeats = S => { const keys = S.tracks.map(t => `${norm(t.title)}|${norm(t.artists[0])}`); assert.equal(new Set(keys).size, keys.length, 'no song comes twice'); };
+  // Jumps ahead in the saved game: after the reload few songs are left, so more are fetched without a tap.
+  const jump = async phone => {
+    const before = await phone.game();
+    await phone.page.evaluate(() => { const s = JSON.parse(sessionStorage.getItem('nd-session')); s.G.S.round = s.G.S.tracks.length - 1; sessionStorage.setItem('nd-session', JSON.stringify(s)); });
+    await phone.page.reload();
+    await phone.until(n => JSON.parse(sessionStorage.getItem('nd-session')).G?.S.tracks.length > n, before.tracks.length);
+    const after = await phone.game();
+    sameStart(after, before); noRepeats(after);
+    return after;
+  };
+  // Big hits are searched for one by one, so more are searched for later.
+  const phone = await startMode(world, 'timeline');
+  await phone.see('main:not(.wait)');
+  const hits = await phone.game(), searches = world.spotify.searches.length;
+  assert.ok(hits.tracks.length >= 2 && hits.tracks.every(t => t.clip.kind === 'spotify' && t.fixedYear));
+  const more = await jump(phone);
+  assert.ok(world.spotify.searches.length > searches, 'the new songs were searched for');
+  assert.ok(more.tracks.every(t => SONGS.some(s => s.hits && s.title === t.title)));
+  // Liked songs are read once. Spotify dates them by a reissue, so every year is looked up.
+  await phone.page.evaluate(() => sessionStorage.clear()); await phone.page.reload(); await phone.see('.modes');
+  await phone.press('[data-act="new"][data-mode="shared"]'); await phone.see('.game[data-id="timeline"][aria-pressed="true"]');
+  await phone.press('.card.mine'); await phone.press('[data-act="mine"][data-type="liked"]');
+  await phone.press('[data-act="start"]'); await phone.gone('.setup'); await phone.see('main:not(.wait)');
+  const liked = await phone.game();
+  assert.ok(liked.tracks.every(t => !t.fixedYear));
+  const all = await jump(phone);
+  assert.ok(all.tracks.length > liked.tracks.length);
+  await phone.page.waitForFunction(() => JSON.parse(sessionStorage.getItem('nd-session')).G.S.tracks.every(t => t.yearChecked), null, { timeout: 45_000 });
+  for (const t of (await phone.game()).tracks) assert.equal(t.year, SONGS.find(s => t.title.startsWith(s.title) && s.artists[0] === t.artists[0]).year, `${t.title} has its first release year`);
+});
+
+/* ---------- every other game once on a static host in a subfolder, with Spotify songs ---------- */
+
+// Opens the game as GitHub Pages serves it, signs in, picks a game and starts it with Big hits.
+async function startHosted(world, id, options = {}) {
+  const phone = await Person.open(world, PHONE), folder = world.hosted;
+  phone.fetched = []; phone.refused = [];
+  phone.page.on('response', res => { if (world.isLocal(new URL(res.url()))) { phone.fetched.push(res.url()); if (res.status() >= 400) phone.refused.push(`${res.status()} ${res.url()}`); } });
+  await phone.page.goto(folder); await phone.see('.home'); await phone.press('[data-mode="shared"]');
+  await phone.type('#name0', 'Ann'); await phone.type('#name1', 'Bo');
+  await phone.press(`.game[data-id="${id}"]`); await phone.see(`.game[data-id="${id}"][aria-pressed="true"]`);
+  for (const [key, value] of Object.entries(options)) await phone.press(`[data-act="opt"][data-opt="${key}"][data-value="${value}"]`);
+  await signIn(phone, '.bar [data-act="signin"]', 'ann');
+  await phone.see(`.game[data-id="${id}"][aria-pressed="true"]`);                    // the choice came back from Spotify's page
+  for (const [key, value] of Object.entries(options)) await phone.see(`[data-act="opt"][data-opt="${key}"][data-value="${value}"][aria-pressed="true"]`);
+  await phone.look(`hosted ${id} setup`);
+  await phone.press('[data-act="start"]'); await phone.gone('.busy'); await phone.gone('.setup'); await phone.see('main:not(.wait)');
+  const S = await phone.game();
+  assert.ok(S.tracks.every(t => t.clip.kind === 'spotify' && t.fixedYear), 'Big hits from Spotify, with fixed years');
+  return phone;
+}
+// The game's files came from the subfolder, and nothing was refused.
+function fromFolder(world, phone, id) {
+  for (const file of [`modes/${id}.js`, `modes/${id}.css`, 'modes/index.js', 'html.js']) assert.ok(phone.fetched.some(url => url.split('?')[0] === world.hosted + file), `${file} came from the subfolder`);
+  assert.ok(phone.fetched.every(url => url.startsWith(world.hosted)), 'nothing was fetched from outside the folder');
+  assert.deepEqual(phone.refused, []);
+}
+// Everything a player or a screen reader can get from the page: its texts and the values of its attributes. Drawings have no words.
+const pageWords = phone => phone.page.evaluate(() => {
+  const out = [document.title], walk = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (n.nodeType === 3) { if (!n.parentElement.closest('script, style')) out.push(n.data); continue; }
+    for (const a of n.attributes) if (!(n instanceof SVGElement) || /^(aria-|data-|class$|href$|id$)/.test(a.name)) out.push(a.value);
+  }
+  return out.join('\n');
+});
+// Before the reveal the page must not name the song on the table: no title, artist, year or cover.
+// `shown` lists what the game shows on purpose (Quick pick's four titles), `years` the years that lie open as cards.
+async function secret(phone, { titles = true, years = [], strip = [] } = {}) {
+  const S = await phone.game(), t = S.tracks[S.round];
+  let page = await pageWords(phone);
+  for (const text of strip) page = page.replaceAll(text, ' ');
+  const whole = word => new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u');
+  const at = word => { const i = page.search(whole(word)); return i < 0 ? '' : page.slice(Math.max(0, i - 40), i + 40).replace(/\s+/g, ' '); };
+  if (titles) for (const word of [showTitle(t.title), t.title, ...t.artists]) assert.equal(at(word), '', `"${word}" is in the page before the reveal`);
+  const open = [...years, ...S.tracks.slice(0, S.round).map(x => x.year)];          // an earlier song of the same year may still be on screen
+  if (!open.includes(t.year)) assert.equal(at(String(t.year)), '', `the year ${t.year} is in the page before the reveal`);
+  assert.ok(!page.includes('i.scdn.co') && !(t.cover && page.includes(t.cover)) && !await phone.has('main img'), 'no cover before the reveal');
+  return S;
+}
+// No word on a button is cut off.
+async function unclipped(phone, selector) {
+  const cut = await phone.page.$$eval(selector, els => els.filter(el => el.offsetWidth && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)).map(el => el.textContent.trim()));
+  assert.deepEqual(cut, [], 'text that is cut off');
+}
+// Makes the song on the table one that Spotify accepts but never plays.
+async function silence(world, phone, ahead = 0) {
+  const S = await phone.game(), t = S.tracks[S.round + ahead];
+  world.spotify.broken.add(t.clip.uri);
+  return t;
+}
+const trouble = async (phone, name) => { await phone.page.waitForSelector('.trouble', { timeout: 14_000 }); await phone.look(name); };
+const played = async (phone, t) => assert.ok((await heardClips(phone)).some(e => e.start === t.clip.uri), `${t.title} was played`);
+const calm = async phone => { await phone.gone('.flash'); await phone.gone('#app.settling'); };
+const endScreen = async (phone, win, scores, songs) => {
+  await phone.see(`.over.p${win}`); await phone.wait(400); await phone.look('hosted end screen');
+  assert.deepEqual(await phone.page.$$eval('.final b', els => els.map(e => Number(e.textContent))), scores);
+  assert.equal(await phone.page.locator('.log li').count(), songs);
+  assert.match(await phone.text('.log'), /skipped/);
+  assert.ok(await phone.has('[data-act="start"]') && await phone.has('[data-act="tosetup"]') && await phone.has('[data-act="leave"]'), 'Play again, Change game and Home');
+};
+
+test('hosted game timeline: a full game with Spotify songs, a reload, a song that will not play and double taps', async world => {
+  const phone = await startHosted(world, 'timeline', { goal: 5 });
+  const years = (S, p) => S.rows[p].map(i => S.tracks[i].year), cards = S => S.rows.flat().map(i => S.tracks[i].year);
+  const fits = (S, p, g) => { const y = S.tracks[S.round].year, row = years(S, p); return (g === 0 || row[g - 1] <= y) && (g === row.length || y <= row[g]); };
+  const gapFor = (S, p, right) => Array.from({ length: S.rows[p].length + 1 }, (_, g) => g).find(g => fits(S, p, g) === right) ?? -1;
+  const facing = (phone, p) => phone.see(`.timeline-table.p${p} .timeline-seat${p ? '.far' : ':not(.far)'}`);
+  const listen = phone => phone.see('.timeline-gap:not([disabled])');
+  const hidden = async phone => secret(phone, { years: cards(await phone.game()) });
+  const choose = async (phone, gap) => { await phone.press(`.timeline-gap[data-gap="${gap}"]`); await phone.see(`.timeline-gap.timeline-on[data-gap="${gap}"]`); };
+  const reveal = async phone => { await phone.see('.timeline-reveal'); await calm(phone); };
+  // The player whose turn it is puts the song in a right gap. A double tap locks it once.
+  const place = async (phone, p) => { const S = await phone.game(); await choose(phone, gapFor(S, p, true)); await hidden(phone); await phone.twice('.timeline-lock'); await phone.see(`.flash.hit.p${p}`); await reveal(phone); };
+  // Bo gets it wrong (or passes, when every gap would be right), and Ann steals it.
+  const stolen = async phone => {
+    const S = await phone.game(), wrong = gapFor(S, 1, false);
+    if (wrong < 0) await phone.press('[data-m="pass"]'); else { await choose(phone, wrong); await phone.press('.timeline-lock'); }
+    await facing(phone, 0); await calm(phone); assert.equal((await phone.game()).phase, 'steal'); await hidden(phone);
+    return S;
+  };
+  await facing(phone, 0); await phone.look('hosted timeline first turn');
+  let S = await hidden(phone);
+  assert.deepEqual([S.rows, S.round, S.goal], [[[0], [1]], 2, 5]);
+
+  // Song 1, Ann: she hears it, taps a gap twice and locks it with a double tap.
+  await phone.press('.record'); await listen(phone); await phone.see('.record.playing'); await played(phone, S.tracks[2]); await hidden(phone);
+  // Hearing it again fails: the box says so without covering her row or her buttons, and offers no free skip any more.
+  world.spotify.broken.add(S.tracks[2].clip.uri); await phone.page.evaluate(() => { window.__sdk.dead = true; });
+  await phone.press('.record'); await phone.see('.record:not(.playing)'); await phone.press('.record');
+  await trouble(phone, 'hosted timeline trouble after hearing'); await hidden(phone);
+  assert.ok(!await phone.has('.trouble [data-m="skip"]'), 'a song that was heard is passed, not skipped');
+  const free = await phone.page.evaluate(() => [...document.querySelectorAll('.timeline-gap, .timeline-foot .btn')].every(el => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }));
+  assert.ok(free, 'the gaps, Pass and Lock it in can be tapped beside the box');
+  world.spotify.broken.delete(S.tracks[2].clip.uri); await phone.page.evaluate(() => { window.__sdk.dead = false; });
+  await phone.press('.trouble [data-m="retry"]'); await phone.see('.record.playing'); await phone.gone('.trouble');
+  await phone.twice(`.timeline-gap[data-gap="${gapFor(S, 0, true)}"]`); await phone.see('.timeline-gap.timeline-on');
+  await place(phone, 0); S = await phone.game();
+  assert.deepEqual([S.owner, S.rows[0].length, S.phase], [0, 2, 'reveal']);
+  assert.equal(await phone.text('.answer-text h1'), showTitle(S.tracks[2].title)); await phone.look('hosted timeline reveal');
+
+  // A double tap on Next starts one song, Bo's. A reload in the middle of it: silence, the same turn, and the record plays it again.
+  await phone.twice('[data-m="next"]'); await facing(phone, 1); await listen(phone); S = await phone.game();
+  assert.deepEqual([S.round, S.turn, S.phase], [3, 1, 'listen']);
+  await phone.page.reload(); await facing(phone, 1); await phone.wait(600);
+  assert.ok(!await phone.has('.record.playing'), 'silent after a reload'); await hidden(phone);
+  await phone.press('.record'); await phone.see('.record.playing'); await played(phone, S.tracks[3]);
+  await stolen(phone);
+  await phone.page.reload(); await facing(phone, 0); S = await phone.game(); assert.equal(S.phase, 'steal'); await hidden(phone);
+  await choose(phone, gapFor(S, 0, true)); await phone.twice('.timeline-lock'); await phone.see('.flash.hit.p0'); await reveal(phone);
+  S = await phone.game(); assert.deepEqual([S.owner, S.rows.map(r => r.length)], [0, [3, 1]]);
+
+  // The next song will not play: Skip song costs nobody a turn.
+  const bad = await silence(world, phone, 1);
+  await phone.press('[data-m="next"]'); await facing(phone, 0); await trouble(phone, 'hosted timeline trouble'); await hidden(phone);
+  await phone.press('.trouble [data-m="skip"]'); await phone.see('.timeline-reveal');
+  assert.match(await phone.text('.timeline-verdict'), /Skipped/); assert.equal(await phone.text('.answer-text h1'), showTitle(bad.title));
+  await phone.press('[data-m="next"]'); await facing(phone, 0); await listen(phone); S = await phone.game();
+  assert.deepEqual([S.round, S.turn, S.turns], [5, 0, [1, 1]]);
+
+  // Ann places one more, steals Bo's next one, and her row of five is full after the same number of turns.
+  await hidden(phone); await place(phone, 0);
+  await phone.press('[data-m="next"]'); await facing(phone, 1); await listen(phone); await hidden(phone);
+  S = await stolen(phone); S = await phone.game();
+  await choose(phone, gapFor(S, 0, true)); await phone.press('.timeline-lock'); await reveal(phone);
+  assert.equal(await phone.text('[data-m="next"]'), 'See who won');
+  await phone.twice('[data-m="next"]');
+  await endScreen(phone, 0, [5, 1], 7);
+  fromFolder(world, phone, 'timeline');
+});
+
+test('hosted game bid: a full game with Spotify songs, a reload, a song that will not play and double taps', async world => {
+  const phone = await startHosted(world, 'bid', { goal: 10 });
+  const rung = secs => `.bid-rung[data-secs="${secs}"] .bid-end:not(:disabled)`;
+  const hidden = async phone => { const S = await phone.game(); return secret(phone, { strip: S.decade === null ? [] : [`${S.decade}s`] }); };   // the decade is the clue
+  const bid = async (phone, secs, tap = 'press') => { await calm(phone); await phone[tap](rung(secs)); await phone.see(`${rung(secs)}.is-bid`); };
+  await phone.see('.table.bid .bid-clue b'); await phone.look('hosted bid open');
+  let S = await hidden(phone);
+  const first = S.turn, second = 1 - first, t0 = S.tracks[0];
+  assert.equal(await phone.text('.bid-clue b'), `${Math.floor(t0.year / 10) * 10}s`); assert.match(await phone.text('.bid-clue'), /Big hits/);
+
+  // Song 1: a double tap on a rung is one bid. The other player goes down to 1 second and has to prove it.
+  await bid(phone, 3, 'twice'); S = await phone.game(); assert.deepEqual([S.bid, S.bidder, S.turn], [3, first, second]);
+  await bid(phone, 1); S = await hidden(phone); assert.deepEqual([S.bid, S.bidder, S.turn], [1, second, first]);
+  await calm(phone); await phone.twice(`.half.p${first} .bid-prove`); await phone.see('.bid-listen'); await hidden(phone);
+  await phone.see('#bid-guess'); await hidden(phone); await phone.look('hosted bid typing');
+  checkClips(await heardClips(phone), t0.clip.uri, 1);
+  await phone.type('#bid-guess', typo(showTitle(t0.title))); await phone.press('.paper .btn.big'); await phone.see('.bid-reveal'); await calm(phone);
+  S = await phone.game();
+  assert.deepEqual([S.last.kind, S.last.to, S.scores[second]], ['hit', second, 6]);
+  assert.equal(await phone.text('.answer-text h1'), showTitle(t0.title)); await phone.look('hosted bid reveal');
+
+  // Song 2 will not play: Skip song, and nobody scores.
+  const bad = await silence(world, phone, 1);
+  await phone.twice('[data-m="next"]'); await phone.see('.table.bid .bid-clue b'); S = await hidden(phone);
+  assert.deepEqual([S.round, S.turn, S.bid], [1, second, null]);
+  await bid(phone, 10); await calm(phone); await phone.press(`.half.p${first} .bid-prove`); await phone.see('.bid-listen');
+  await trouble(phone, 'hosted bid trouble'); await hidden(phone);
+  await phone.press('.trouble [data-m="skip"]'); await phone.see('.bid-reveal');
+  assert.match(await phone.text('.bid-line'), /Skipped/); assert.equal(await phone.text('.answer-text h1'), showTitle(bad.title));
+  assert.deepEqual((await phone.game()).scores[second], 6);
+
+  // Song 3: a reload after the bid and one while typing. A wrong answer gives the points to the other player, who wins.
+  await phone.press('[data-m="next"]'); await phone.see('.table.bid .bid-clue b'); S = await hidden(phone);
+  assert.deepEqual([S.round, S.turn], [2, first]);
+  await bid(phone, 2);
+  await phone.page.reload(); await phone.see(`${rung(2)}.is-bid.p${first}`); S = await hidden(phone); assert.deepEqual([S.bid, S.bidder, S.turn], [2, first, second]);
+  await phone.wait(800); await phone.press(`.half.p${second} .bid-prove`); await phone.see('#bid-guess'); await hidden(phone);
+  checkClips(await heardClips(phone), S.tracks[2].clip.uri, 2);
+  await phone.page.reload(); await phone.see('#bid-guess'); await hidden(phone);
+  await phone.type('#bid-guess', 'no idea at all'); await phone.press('.paper .btn.big'); await phone.see('.bid-reveal'); await calm(phone);
+  S = await phone.game(); assert.deepEqual([S.last.kind, S.last.to, S.scores[second], S.scores[first]], ['miss', second, 11, 0]);
+  assert.equal(await phone.text('[data-m="next"]'), 'See who won');
+  await phone.twice('[data-m="next"]');
+  await endScreen(phone, second, second ? [0, 11] : [11, 0], 3);
+  fromFolder(world, phone, 'bid');
+});
+
+test('hosted game quick: a full game with Spotify songs, a reload, a song that will not play and double taps', async world => {
+  const phone = await startHosted(world, 'quick', { goal: 3 });
+  const opt = (p, i) => `.quick-opt[data-p="${p}"][data-i="${i}"]`;
+  const live = phone => phone.see('#app:not(.settling) .quick-pick .quick-opt');
+  // The four titles are shown on purpose, but nothing may tell which one is right, and no year or cover.
+  const hidden = async phone => {
+    const S = await secret(phone, { titles: false });
+    const plain = await phone.page.evaluate(right => [0, 1].every(p => {
+      const sign = el => [el.className, el.disabled, ...[...el.attributes].filter(a => !['data-i', 'data-key', 'class', 'disabled'].includes(a.name)).map(a => `${a.name}=${a.value}`)].join(' ');
+      const all = [...document.querySelectorAll(`.quick-opt[data-p="${p}"]`)];
+      return all.some((el, i) => i !== right && !el.classList.contains('quick-no') && sign(el) === sign(all[right]));
+    }), S.right);
+    assert.ok(plain, 'the right title looks like the wrong ones');
+    return S;
+  };
+  await phone.see('.table.quick.quick-ready'); await phone.look('hosted quick ready');
+  assert.ok(!await phone.has('.quick-opt'), 'no titles before the music');
+  await secret(phone);                                                                 // nothing at all before the song starts
+
+  // Song 1: the titles come up with the music. Bo double taps the right one: one pull.
+  await phone.press('.quick-puck .record'); await live(phone); let S = await hidden(phone);
+  await played(phone, S.tracks[0]); await phone.look('hosted quick titles'); await unclipped(phone, '.quick-opt b, .quick-opt small');
+  assert.deepEqual(await phone.page.$$eval('.p0 .quick-opt b', els => els.map(e => e.textContent)), S.opts.map(o => o.title));
+  assert.deepEqual(await phone.page.$$eval('.p1 .quick-opt b', els => els.map(e => e.textContent)), S.opts.map(o => o.title));
+  const artists = new Set(S.tracks[0].artists.map(norm));
+  assert.ok(S.opts.every((o, i) => i === S.right || !o.artist.split(', ').some(a => artists.has(norm(a)))), 'no wrong title is by the artist of the song');
+  await phone.twice(opt(1, S.right), 120); await phone.see('.quick-reveal .quick-answer'); S = await phone.game();
+  assert.deepEqual([S.result.by, S.rope, S.won, S.round], [1, 1, [0, 1], 0]);
+  await calm(phone); await phone.wait(900); await phone.look('hosted quick reveal'); await unclipped(phone, '.quick-card b');
+
+  // Song 2 will not play: Skip song, and the record stays where it is.
+  const bad = await silence(world, phone, 1);
+  await phone.twice('.p0 .quick-next', 120); await phone.see('.table.quick.quick-ready'); S = await phone.game(); assert.equal(S.round, 1);
+  await trouble(phone, 'hosted quick trouble'); await secret(phone);
+  assert.ok(!await phone.has('.quick-opt'), 'no titles for a song that did not start');
+  await phone.press('.trouble [data-m="skip"]'); await phone.see('.quick-reveal .quick-answer'); S = await phone.game();
+  assert.deepEqual([S.result.why, S.rope], ['skipped', 1]); assert.equal(await phone.text('.p0 .quick-card b'), showTitle(bad.title));
+
+  // Song 3: a reload while the titles are up. Ann is wrong and out, Bo is right again: a double pull, all the way.
+  await phone.press('.p1 .quick-next'); await live(phone); S = await hidden(phone); assert.equal(S.round, 2);
+  await phone.page.reload(); await phone.see('.quick-pick .quick-opt'); await phone.wait(500);
+  assert.deepEqual((await phone.game()).opts, S.opts, 'the same four titles after a reload'); await hidden(phone);
+  assert.ok(!await phone.has('.record.playing'), 'silent after a reload');
+  await phone.press('.quick-puck .record'); await phone.see('.record.playing'); await played(phone, S.tracks[2]);
+  await phone.press(opt(0, [0, 1, 2, 3].find(i => i !== S.right))); await phone.see('.quick-half.p0.quick-out'); await hidden(phone);
+  await phone.press(opt(1, S.right)); await phone.see('.quick-home1.quick-in'); S = await phone.game();
+  assert.deepEqual([S.result.pull, S.rope, S.done], [2, 3, true]);
+  await calm(phone); await phone.wait(900); assert.equal(await phone.text('.p0 .quick-next'), 'See who won');
+  await phone.twice('.p0 .quick-next', 120);
+  await endScreen(phone, 1, [0, 3], 3);
+  fromFolder(world, phone, 'quick');
+});
+
+test('hosted game older: a full game with Spotify songs, a reload, a song that will not play and double taps', async world => {
+  const phone = await startHosted(world, 'older');
+  const pick = (phone, p, choice, tap = 'press') => phone[tap](`.older-pick.${choice}[data-p="${p}"]`, 120);
+  const hidden = async phone => { const S = await phone.game(); return secret(phone, { years: [S.card] }); };
+  const shown = async phone => { await phone.see('.older-card.new'); await phone.see('#app:not(.settling) .half.p0 [data-m="next"]'); await phone.wait(1600); };
+  await phone.see('.table.older'); await phone.look('hosted older ready');
+  let S = await hidden(phone);
+  assert.deepEqual([S.round, S.lives], [0, [3, 3]]); assert.ok(!await phone.has('.older-pick'), 'no picking before the music');
+  await phone.press('.record'); await phone.see('.older-pick'); await played(phone, S.tracks[0]);
+
+  // Ann is right every time and Bo wrong, until Bo has no life left. Song 2 will not play and song 3 is reloaded half way.
+  let songs = 0, expected = { lives: [3, 3], scores: [0, 0], streak: [0, 0] };
+  for (; expected.lives[1] > 0; songs++) {
+    assert.ok(songs < 9, 'the game ends');
+    S = await hidden(phone);
+    const t = S.tracks[S.round], rel = t.year < S.card ? 'older' : t.year > S.card ? 'newer' : 'same', right = rel === 'same' ? 'older' : rel, wrong = right === 'older' ? 'newer' : 'older';
+    // Bo double taps his pick: locked once, not taken back, and his half does not say which way.
+    await pick(phone, 1, wrong, 'twice'); await phone.see('.half.p1 .locked'); await phone.wait(300);
+    assert.deepEqual((await phone.game()).picks, [null, wrong]);
+    assert.ok(!/older|newer/i.test((await phone.page.locator('.half.p1').innerHTML()).replace(/older-[a-z]+/g, '')), 'a locked half does not say which');
+    await hidden(phone);
+    if (songs === 0) await phone.look('hosted older one locked');
+    if (S.round === 2) {
+      await phone.page.reload(); await phone.see('.half.p1 .locked'); await phone.see(`.older-pick[data-p="0"]`); await hidden(phone);
+      assert.ok(!await phone.has('.record.playing'), 'silent after a reload');
+    }
+    await pick(phone, 0, right); await shown(phone);
+    for (const p of [0, 1]) {
+      const ok = rel === 'same' || p === 0;
+      expected.scores[p] += ok ? Math.min(expected.streak[p] + 1, 5) : 0; expected.streak[p] = ok ? expected.streak[p] + 1 : 0; expected.lives[p] -= ok ? 0 : 1;
+    }
+    S = await phone.game();
+    assert.deepEqual({ lives: S.lives, scores: S.scores, streak: S.streak }, expected);
+    assert.equal(await phone.text('.half.p0 .older-name b'), showTitle(t.title)); assert.equal(await phone.text('.older-card.new b:last-child'), String(t.year));
+    if (songs === 0) await phone.look('hosted older reveal');
+    if (expected.lives[1] <= 0) break;
+    if (S.round === 0) {
+      const bad = await silence(world, phone, 1);
+      await phone.twice('.half.p0 [data-m="next"]', 120); await phone.see('.table.older.listen'); assert.equal((await phone.game()).round, 1);
+      await trouble(phone, 'hosted older trouble'); await hidden(phone);
+      assert.ok(!await phone.has('.older-pick'), 'no picking for a song that did not start');
+      await phone.press('.trouble [data-m="skip"]'); await phone.see('.older-stamp.skip'); S = await phone.game();
+      assert.deepEqual([S.result.skipped, S.card, S.lives], [true, S.card, expected.lives]);
+      assert.equal(await phone.text('.half.p0 .older-name b'), showTitle(bad.title));
+      assert.equal(S.card, t.year, 'the card is still the song before');
+      await phone.see('#app:not(.settling) .half.p1 [data-m="next"]'); await phone.press('.half.p1 [data-m="next"]');
+    } else await phone.twice('.half.p0 [data-m="next"]', 120);
+    await phone.see('.older-pick'); S = await phone.game();
+    assert.equal(S.card, t.year, 'the last song that was judged is the card');
+  }
+  assert.equal(await phone.text('.half.p0 [data-m="next"]'), 'See who won');
+  await phone.twice('.half.p1 [data-m="next"]', 120);
+  await endScreen(phone, 0, expected.scores, songs + 2);
+  assert.match(await phone.text('.older-why'), /Bo ran out of lives/);
+  fromFolder(world, phone, 'older');
+});
+
+// Each game brings its own browser tests: test/modes/<id>.e2e.mjs exports a function that gets these tools.
+const kit = { test, assert, Person, PHONE, TALL, COMPUTER, SONGS, norm, titleOk, artistOk, showTitle, typo, signIn, startMode, sharedRound, next, heardClips, checkClips, wholeClip };
+for (const file of readdirSync(new URL('./modes/', import.meta.url)).filter(f => f.endsWith('.e2e.mjs')).sort()) (await import(`./modes/${file}`)).default(kit);
 
 async function makeWorld(clientId) {
   const listen = (server, ...at) => new Promise(done => server.listen(0, ...at, () => done(server.address().port)));

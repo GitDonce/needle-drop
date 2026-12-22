@@ -186,3 +186,18 @@ test('mixPools falls back to the other list and never repeats a song', () => {
   assert.equal(mixPools([track('Halo', 'Beyoncé')], [track('Halo', 'Depeche Mode')], 5).length, 2);
   assert.equal(mixPools([track('???', '!!!')], [track('+/-', '...')], 5).length, 2);
 });
+
+test('pickHits can spread the hits over the decades for the games about years', () => {
+  const hits = SONGS.filter(s => s.hits), decades = new Set(hits.map(s => Math.floor(s.year / 10)));
+  for (let run = 0; run < 50; run++) {
+    const picked = pickHits(12, new Set(), true);
+    assert.equal(new Set(picked).size, 12);
+    assert.equal(new Set(picked.slice(0, decades.size).map(s => Math.floor(s.year / 10))).size, decades.size, 'the first songs are one from each decade');
+  }
+  const close = spread => { let n = 0; for (let run = 0; run < 300; run++) { const l = pickHits(12, new Set(), spread); for (let i = 1; i < l.length; i++) if (Math.abs(l[i].year - l[i - 1].year) <= 2) n++; } return n; };
+  assert.ok(close(true) * 3 < close(false), 'far fewer neighbours within two years of each other');
+  assert.equal(pickHits(1000, new Set(), true).length, hits.length);
+  // Songs that were played keep coming last.
+  const first = pickHits(15, new Set(), true), rest = pickHits(hits.length, new Set(first), true);
+  assert.ok(rest.slice(0, hits.length - 15).every(s => !first.includes(s)));
+});

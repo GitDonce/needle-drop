@@ -12,6 +12,7 @@ for (const f of files) hash.update(f).update(readFileSync(join(from, f)));
 const version = `${new Date().toISOString().slice(0, 16).replace(/\D/g, '')}-${hash.digest('hex').slice(0, 6)}`;
 const stamp = {
   js: s => s.replace(/(\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.{1,2}\/[^'"]+\.js)\2/g, `$1$2$3?v=${version}$2`)
+    .replace(/\.js\?try=/g, `.js?v=${version}&try=`)
     .replace(/(['"`])((?:\.\/)?(?:modes\/)?[^'"`\s/]+\.css)\1/g, `$1$2?v=${version}$1`),
   css: s => s,
   html: s => s.replace(/(src|href)="([\w./-]+\.(?:js|css))"/g, `$1="$2?v=${version}"`).replace('name="version" content="dev"', `name="version" content="${version}"`),

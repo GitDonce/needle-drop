@@ -1,0 +1,105 @@
+/* Older or newer. Every class starts with "older" so that nothing leaks into the other games. */
+.table.older { --rec: min(124px, 20dvh); }
+
+/* the middle: the year card, and beside it the record that hides the song (at the reveal: the song's own year card) */
+.older-deck { grid-template-columns: 56px 1fr 56px; }
+.older-deck .count { margin-right: 6px; min-width: 44px; font-size: 20px; }
+.older-pair { display: flex; align-items: center; justify-content: center; gap: 10px; height: 100%; pointer-events: none; }
+.older-pair > * { pointer-events: auto; }
+.older-deck .record, .older-disc { width: calc(var(--rec) - 14px); flex: none; }
+.older-disc { aspect-ratio: 1; }
+.older-deck .label b { font-size: 19px; } .older-deck .label small { font-size: 11px; }
+.older-card { width: calc(var(--rec) - 6px); height: var(--rec); flex: none; background: #fff; color: var(--ink); border-radius: 14px; box-shadow: 0 0 0 3px var(--ink), 0 7px 0 3px var(--ink);
+  display: grid; grid-template-rows: 1fr 18px 1fr; align-items: center; justify-items: center; rotate: -3deg; translate: 0 -3px; }
+.older-card b { font: 400 clamp(28px, 9.4vw, 36px)/1 var(--display); letter-spacing: -.02em; }
+.older-card i { width: 100%; height: 100%; display: flex; align-items: center; justify-content: space-around; font-style: normal; background: linear-gradient(var(--ink), var(--ink)) center / calc(100% - 24px) 3px no-repeat; }
+.older-card em { font: 700 12px/18px var(--body); font-style: normal; background: var(--ink); color: #fff; padding: 0 7px; border-radius: 9px; }
+.older-card.new { background: var(--yellow); rotate: 4deg; }
+.older-flip { position: relative; flex: none; animation: older-turn .5s .7s cubic-bezier(.4, 0, .3, 1.3) backwards; }
+.older-flip::after { content: '?'; position: absolute; inset: -3px -3px -10px; border-radius: 16px; rotate: 4deg; translate: 0 -3px; background: var(--ink); color: var(--yellow); display: grid; place-items: center;
+  font: 400 60px/1 var(--display); opacity: 0; animation: older-back .5s .7s step-end backwards; pointer-events: none; }
+@keyframes older-turn { 0% { transform: scaleX(1); } 50% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
+@keyframes older-back { 0% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+/* a half while the song plays: two big secret buttons */
+.older-half .mid { gap: 8px; }
+.older-half .locked { flex: none; }
+.older-half .locked b { font-size: 44px; }
+.older-ask { font-weight: 700; font-size: 16px; line-height: 1.2; }
+.older-picks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; padding-bottom: 6px; }
+.older-pick { min-height: 92px; border-radius: 18px; background: #fff; color: var(--ink); box-shadow: 0 0 0 3px var(--ink), 0 6px 0 3px var(--ink);
+  display: grid; grid-template: "a b" auto "s s" auto / auto auto; justify-content: center; align-items: center; column-gap: 4px; align-content: center; padding: 8px 6px; transition: transform .08s, box-shadow .08s; }
+.older-pick b { grid-area: b; font: 400 23px/1.1 var(--display); }
+.older-pick .older-arrow { grid-area: a; }
+.older-pick small { grid-area: s; font-size: 15px !important; font-weight: 500; line-height: 1.2; }
+.older-pick.newer { grid-template-areas: "b a" "s s"; }
+.older-pick:active { transform: translateY(5px); box-shadow: 0 0 0 3px var(--ink), 0 1px 0 3px var(--ink); }
+.older-arrow { width: 22px; height: 22px; flex: none; }
+.older-small { display: flex; gap: 8px; justify-content: center; }
+.older-small .btn { min-width: 104px; }
+.p1 .older-small .btn { color: #fff; }
+
+/* lives are little records; the run is a tag beside them */
+.older-lives { display: flex; gap: 4px; flex: none; }
+.older-lives i { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 2px currentColor; opacity: .45; }
+.older-lives i.has { opacity: 1; box-shadow: none; background: radial-gradient(circle, var(--yellow) 0 27%, var(--ink) 30%); }
+.p1 .older-lives i.has { background: radial-gradient(circle, var(--yellow) 0 27%, var(--ink) 30% 62%, #fff 66%); }
+.older-lives i.going { position: relative; background: none; box-shadow: inset 0 0 0 2px currentColor; animation: older-dim .01s 1.5s both; }
+.older-lives i.going::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, var(--yellow) 0 27%, var(--ink) 30%); animation: older-lose .7s 1.5s both; }
+.p1 .older-lives i.going::after { background: radial-gradient(circle, var(--yellow) 0 27%, var(--ink) 30% 62%, #fff 66%); }
+@keyframes older-dim { from { opacity: 1; } to { opacity: .45; } }
+@keyframes older-lose { 0% { opacity: 1; transform: none; } 30% { transform: scale(1.9) rotate(20deg); } 60% { transform: scale(1.6) rotate(-20deg); opacity: 1; } 100% { transform: scale(.2) translateY(30px); opacity: 0; } }
+.older-run { font-style: normal; font-size: 13px; font-weight: 700; line-height: 1; padding: 5px 8px; border-radius: 8px; background: var(--yellow); color: var(--ink); flex: none; }
+.older-roll { display: inline-grid; }
+.older-roll span { grid-area: 1 / 1; text-align: right; }
+.older-roll span:first-child { animation: older-gone .01s 1.5s both; }
+.older-roll span:last-child { animation: smash .45s 1.5s var(--pop) backwards; color: inherit; }
+@keyframes older-gone { from { opacity: 1; } to { opacity: 0; } }
+
+/* the reveal: what each one said, then the year, then the verdict */
+.older-half.shown .mid { gap: 6px; }
+.older-said { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 500; line-height: 1.1; background: #fff; color: var(--ink); padding: 6px 12px 6px 8px; border-radius: 20px; animation: shout .35s var(--pop); }
+.older-said b { font-family: var(--display); font-weight: 400; }
+.older-said .older-arrow { width: 18px; height: 18px; }
+.older-stamp { display: grid; justify-items: center; gap: 2px; animation: older-stamp .45s 1.5s var(--pop) backwards; }
+.older-stamp b { font: 400 clamp(40px, 13.5vw, 54px)/.95 var(--display); letter-spacing: -.02em; }
+.older-stamp span { font: 400 17px/1.1 var(--display); padding: 5px 10px; border-radius: 8px; }
+.older-stamp.right { rotate: -4deg; } .older-stamp.right span { background: var(--yellow); color: var(--ink); }
+.older-stamp.wrong span { background: var(--ink); color: #fff; }
+.older-stamp.wrong b { animation: shake .5s 1.75s both; }
+.older-stamp.skip b { font-size: 34px; } .older-stamp.skip span { background: #fff; color: var(--ink); }
+.older-half.shown::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.older-half.right::after { background: var(--yellow); animation: older-flash .55s 1.5s; }
+.older-half.wrong::after { background: var(--ink); animation: older-flash .7s 1.5s; }
+.older-half.older-quick::after { animation: none; }
+@keyframes older-flash { from { opacity: .9; } to { opacity: 0; } }
+@keyframes older-stamp { from { transform: scale(2.4) rotate(12deg); opacity: 0; } }
+.older-song { display: flex; align-items: center; gap: 8px; max-width: 100%; text-align: left; animation: older-show .3s 2s backwards; }
+.older-cover { width: 40px; height: 40px; flex: none; border-radius: 4px; overflow: hidden; background: var(--ink); }
+.older-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.older-name { min-width: 0; display: grid; }
+.older-name b { font-weight: 700; font-size: 16px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.older-half .older-name small { font-size: 14px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.older-go { display: flex; gap: 8px; width: 100%; align-items: center; justify-content: center; animation: older-show .3s 2s backwards; }
+.older-go .btn.big { min-height: 52px; flex: 1; min-width: 0; max-width: 240px; padding: 6px 10px; font-size: 18px; }
+.older-go .fix { flex: none; background: #fff; color: var(--ink); border-radius: 14px; padding: 4px; font-size: 13px; line-height: 1.1; }
+.older-go .fix span { width: 44px; padding: 0; text-align: center; }
+.older-go .fix + .btn.big { font-size: 16px; }
+.p1 .older-go .btn.big { background: #fff; color: var(--ink); }
+@keyframes older-show { from { opacity: 0; visibility: hidden; transform: translateY(8px); } }
+.older-song.older-quick, .older-go.older-quick, .older-stamp.older-quick, .older-roll.older-quick span, .older-flip.older-quick, .older-flip.older-quick::after, .older-lives .older-quick, .older-lives .older-quick::after, .older-stamp.older-quick b { animation-delay: 0s !important; }
+.older-half.shown .who { animation: none; }
+
+/* the end */
+.older-why { font-weight: 500; }
+.older-ends { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.older-ends span { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 12px; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+
+@media (max-height: 700px) {
+  .older-pick { min-height: 80px; } .older-pick b { font-size: 21px; }
+  .older-half .locked b { font-size: 38px; }
+  .older-stamp b { font-size: 38px; } .older-stamp span { font-size: 15px; padding: 4px 8px; }
+  .older-said { font-size: 15px; padding: 4px 10px 4px 6px; }
+  .older-cover { width: 36px; height: 36px; }
+  .older-half.shown .mid { gap: 4px; }
+}
