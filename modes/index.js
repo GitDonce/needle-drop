@@ -1,7 +1,7 @@
 // The games on offer, in the order of the picker. No browser APIs, so tests can import it.
 // Classic, Random spot and Non-stop (`classic: true`) live in engine.js and app.js, and are the ones for two phones too. Every other game is one file, modes/<id>.js with modes/<id>.css,
 // that is only loaded once somebody picks it: a game that fails to load cannot break the others.
-import { html } from '../html.js?v=202612222224-d12fd4';
+import { html } from '../html.js?v=202612222256-2c4352';
 
 const INK = '#14110f', TOMATO = '#ff5a3c', COBALT = '#1f3fd6', YELLOW = '#ffd23f';
 const year = (x, y, text, size = 13, fill = INK) => html`<text x="${x}" y="${y}" text-anchor="middle" font-family="'Dela Gothic One','Arial Black',sans-serif" font-size="${size}" fill="${fill}">${text}</text>`;

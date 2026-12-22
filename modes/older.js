@@ -3,7 +3,7 @@
 // Wrong costs one of three lives, right scores 1 point, then 2, 3... while the run lasts. The song's year is the next card.
 // Whoever loses the last life loses the game. If both go out on the same song, or the songs run out, the most points win.
 // A pass only asks to skip the song: it is skipped when both pass, and an answer of the other player turns the pass down.
-import { showTitle } from '../match.js?v=202612222224-d12fd4';
+import { showTitle } from '../match.js?v=202612222256-2c4352';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 
@@ -101,6 +101,9 @@ export function apply(S, p, a) {
 
 // A better year arrived, or the players corrected it at the reveal. The song on the table is judged again:
 // lives, runs and points move. A card that already lies on the table stays as it is, it is only a number to beat.
+// While nobody may know the song, a Skip button is on the table.
+export const stuck = S => S.phase === 'listen';
+
 export function setYear(S, index, year) {
   const t = S.tracks[index];
   if (!t || !Number.isInteger(year) || t.year === year) return false;

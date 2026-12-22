@@ -63,6 +63,7 @@
 .quick-puck .label small { display: none; } .quick-puck .label b { font-size: 19px; }
 .quick-go { position: absolute; left: 50%; top: 50%; translate: -32% -50%; border: solid transparent; border-width: 9px 0 9px 15px; border-left-color: var(--ink); pointer-events: none; }
 .quick-seam { position: absolute; right: 8px; top: calc(50% - 22px); z-index: 2; }
+.quick-seam .corner { grid-auto-flow: column; gap: 6px; } .quick-seam .skip-now { width: 44px; height: 44px; }
 .table.quick .trouble { z-index: 5; }
 
 /* the end: where the record stopped */

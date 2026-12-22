@@ -2,8 +2,8 @@
 // time, four options each: one names the song, the other picks the year, and they swap after every song. Both right
 // scores times the combo, one right scores once, none costs one of three shared hearts. Every fifth song is a boss:
 // half the time, double points. The game ends when the hearts are gone; the best score is kept on the phone.
-import { showTitle } from '../match.js?v=202612222224-d12fd4';
-import { distractors } from './quick.js?v=202612222224-d12fd4';
+import { showTitle } from '../match.js?v=202612222256-2c4352';
+import { distractors } from './quick.js?v=202612222256-2c4352';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 

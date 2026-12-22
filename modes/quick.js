@@ -1,8 +1,8 @@
 // Quick pick: a tug of war. A song plays and both halves show the same four titles. The first right tap pulls the
 // record one step along the rope towards that player, a wrong tap locks that player out for the song.
 // From the third song in a row a player pulls double. The number beside a name counts that player's pulls. Whoever pulls the record all the way to their own end wins.
-import { norm, showTitle, secondNames } from '../match.js?v=202612222224-d12fd4';
-import { SONGS, songKey, ANIME } from '../songs.js?v=202612222224-d12fd4';
+import { norm, showTitle, secondNames } from '../match.js?v=202612222256-2c4352';
+import { SONGS, songKey, ANIME } from '../songs.js?v=202612222256-2c4352';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 
@@ -112,6 +112,9 @@ export function apply(S, p, a, rand = Math.random) {
 }
 
 // A better year arrived. Nothing here is judged by the year, so it is only stored.
+// While nobody may know the song, a Skip button is on the table.
+export const stuck = S => S.phase === 'ready' || S.phase === 'pick';
+
 export function setYear(S, index, year) {
   const t = S.tracks[index];
   if (!t || t.year === year) return false;

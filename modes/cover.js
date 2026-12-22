@@ -1,8 +1,8 @@
 // Blurry cover: the album cover lies in the middle as a few huge pixels and gets sharper in five steps while the song plays.
 // Whoever knows it slams their half: picture and song freeze and that player picks from four titles. The earlier, the more points.
 // A wrong pick, or none in time, locks that player out and it goes on for the other alone.
-import { showTitle } from '../match.js?v=202612222224-d12fd4';
-import { distractors } from './quick.js?v=202612222224-d12fd4';
+import { showTitle } from '../match.js?v=202612222256-2c4352';
+import { distractors } from './quick.js?v=202612222256-2c4352';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 
@@ -113,6 +113,9 @@ export function apply(S, p, a, rand = Math.random) {
 }
 
 // A better year arrived. Nothing here is judged by the year, so it is only stored.
+// While nobody may know the song, a Skip button is on the table.
+export const stuck = S => S.phase === 'ready' || S.phase === 'look';
+
 export function setYear(S, index, year) {
   const t = S.tracks[index];
   if (!t || t.year === year) return false;

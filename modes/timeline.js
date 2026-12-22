@@ -1,8 +1,8 @@
 // Timeline: each player owns a row of year cards. On your turn a song plays and you put it where it belongs in your row.
 // Right: the card is yours. Wrong: the other player may put it in their own row to steal it. The first to `goal` cards wins,
 // after the same number of turns. CONTRACT.md says what the shell expects of this file.
-import { showTitle } from '../match.js?v=202612222224-d12fd4';
-import { html } from '../html.js?v=202612222224-d12fd4';
+import { showTitle } from '../match.js?v=202612222256-2c4352';
+import { html } from '../html.js?v=202612222256-2c4352';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 
@@ -89,6 +89,9 @@ export function apply(S, p, a) {
 
 // A better year arrived, or the players corrected it. The song on the table is judged again and its card moves;
 // an older card keeps its owner and only finds its new place in the row.
+// While nobody may know the song, a Skip button is on the table.
+export const stuck = S => S.phase === 'listen';
+
 export function setYear(S, index, year, byHand) {
   const t = S.tracks[index];
   if (!t || !Number.isInteger(year) || t.year === year) return false;

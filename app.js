@@ -1,14 +1,14 @@
-import { newGame, apply, viewFor, setYear, LADDERS } from './engine.js?v=202612222224-d12fd4';
-import { SONGS, GENRES, ANIME, pickHits, pickYears, pickGenres, pickAnime, mixPools, songKey } from './songs.js?v=202612222224-d12fd4';
-import { norm, secondNames, showTitle } from './match.js?v=202612222224-d12fd4';
-import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from './answers.js?v=202612222224-d12fd4';
-import * as spotify from './spotify.js?v=202612222224-d12fd4';
-import * as sound from './sound.js?v=202612222224-d12fd4';
-import { Room } from './net.js?v=202612222224-d12fd4';
-import { DirectRoom } from './direct.js?v=202612222224-d12fd4';
-import { findChorus, guessChorus, randomSpot } from './chorus.js?v=202612222224-d12fd4';
-import { html, yes } from './html.js?v=202612222224-d12fd4';
-import { GAMES, gameById, NEEDED } from './modes/index.js?v=202612222224-d12fd4';
+import { newGame, apply, viewFor, setYear, LADDERS } from './engine.js?v=202612222256-2c4352';
+import { SONGS, GENRES, ANIME, pickHits, pickYears, pickGenres, pickAnime, mixPools, songKey } from './songs.js?v=202612222256-2c4352';
+import { norm, secondNames, showTitle } from './match.js?v=202612222256-2c4352';
+import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from './answers.js?v=202612222256-2c4352';
+import * as spotify from './spotify.js?v=202612222256-2c4352';
+import * as sound from './sound.js?v=202612222256-2c4352';
+import { Room } from './net.js?v=202612222256-2c4352';
+import { DirectRoom } from './direct.js?v=202612222256-2c4352';
+import { findChorus, guessChorus, randomSpot } from './chorus.js?v=202612222256-2c4352';
+import { html, yes } from './html.js?v=202612222256-2c4352';
+import { GAMES, gameById, NEEDED } from './modes/index.js?v=202612222256-2c4352';
 
 const $ = s => document.querySelector(s);
 const NOW = new Date().getFullYear();
@@ -1243,11 +1243,11 @@ function loadGame(id) {
   if (!gameById(id) || gameById(id).classic) return Promise.reject(new Error('There is no such game.'));
   if (!loading.has(id)) {
     if (!document.querySelector(`link[data-game="${id}"]`)) {
-      const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `modes/${id}.css?v=202612222224-d12fd4` });
+      const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `modes/${id}.css?v=202612222256-2c4352` });
       link.dataset.game = id; document.head.append(link);
     }
     const again = tries[id] = (tries[id] ?? -1) + 1;   // a failed import can stay failed under the same address
-    const job = import(`./modes/${id}.js?v=202612222224-d12fd4&try=${again}`).then(mode => {
+    const job = import(`./modes/${id}.js?v=202612222256-2c4352&try=${again}`).then(mode => {
       const missing = NEEDED.filter(name => typeof mode[name] !== 'function');
       if (missing.length) throw new Error(`modes/${id}.js lacks ${missing.join(', ')}`);
       return ready[id] = mode;
@@ -1542,7 +1542,9 @@ function contextFor(p) {
 function partsFor(ctx, p) {
   const title = t => showTitle(t.title);
   return {
-    upright, menu: menuButton, disc, arm, field,
+    // The menu, and right under it Skip while both could be stuck on a song (the game's `stuck`).
+    get menu() { return app.G && p.mode.stuck?.(app.G.S) ? html`<div class="menu corner"><button class="round-btn" data-act="menu" aria-label="Game menu">${icon.menu}</button><button class="round-btn skip-now" data-key="skipnow" data-act="drop" aria-label="Skip this song">Skip</button></div>` : menuButton; },
+    upright, disc, arm, field,
     guessAttrs: guessInput,
     // REVEAL ONLY: the address of a song's cover if it is safe to show, or null.
     cover: track => safeCover(track?.cover),
