@@ -1,5 +1,6 @@
 import { newGame, apply, viewFor, setYear, LADDERS } from './engine.js';
-import { SONGS, pickHits, pickYears, mixPools, songKey } from './songs.js';
+import { SONGS, GENRES, ANIME, pickHits, pickYears, pickGenres, pickAnime, mixPools, songKey } from './songs.js';
+import { norm, secondNames } from './match.js';
 import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from './answers.js';
 import * as spotify from './spotify.js';
 import * as sound from './sound.js';
@@ -55,7 +56,7 @@ function morphKids(el, next) {
 
 const blankDraft = () => ({
   mode: 'shared', names: [device.get('name') ?? '', ''], pool: 'demo', from: 1950, to: 2020,
-  mine: null, rounds: 10, ladder: 'normal', second: null, start: device.get('start') === 'random' ? 'random' : 'beginning',
+  mine: null, rounds: 10, ladder: 'normal', second: null, start: device.get('start') === 'random' ? 'random' : 'beginning', genres: device.get('genres') ?? ['rock', 'pop'],
 });
 const app = {
   screen: 'home', preview: false, static: false, clientId: '', broker: null, joinOrigin: null, error: '', busy: '', menu: false,
@@ -217,7 +218,7 @@ function show(v, quiet = false) {
   const old = app.v, moved = !old || old.round !== v.round || old.phase !== v.phase || old.r.stage !== v.r.stage;
   // The chorus goes on from the year to the answer.
   if (old && moved && !(old.phase === 'year' && v.phase === 'reveal')) { stopClip(); audio.remote = null; }
-  if (moved || old.r.turn !== v.r.turn) { stopVoice(); clearTimeout(autoTimer); ui.soon = false; Object.assign(ui, { field: 'title', digits: false, ownKeys: false }); }
+  if (moved || old.r.turn !== v.r.turn) { stopVoice(); clearTimeout(autoTimer); ui.soon = false; Object.assign(ui, { field: partsOf(v)[0], digits: false, ownKeys: false }); }
   if (old?.round !== v.round) heard = { round: v.round, at: 0 };
   if (moved || old.r.turn !== v.r.turn) settle(450);
   app.v = v;
@@ -310,7 +311,7 @@ function stopVoice() {
 }
 // True while this phone is typing or saying an answer.
 const answering = () => { const v = app.v; return app.screen === 'game' && (v?.phase === 'answer' || (v?.mode === 'duel' && v.phase === 'listen' && !v.r.done[me()])); };
-const inputs = () => ['title', 'artist'].map(part => [part, $(`#g-${part}`)]).filter(([, el]) => el);
+const inputs = () => partsOf(app.v).map(part => [part, $(`#g-${part}`)]).filter(([, el]) => el);
 const emptyParts = () => inputs().filter(([, el]) => !el.value.trim()).map(([part]) => part);
 
 function startVoice() {
@@ -329,7 +330,7 @@ function startVoice() {
   });
 }
 function fillFrom(ways) {
-  const open = emptyParts(), got = understand(ways, catalogue(), app.S?.tracks[app.S.round], open);
+  const t = app.S?.tracks[app.S.round], open = emptyParts(), got = understand(ways, catalogue(), t && { ...t, artists: secondNames(t) }, open);
   for (const part of open) if (got?.[part]) $(`#g-${part}`).value = got[part];
   return got;
 }
@@ -353,10 +354,11 @@ function lockSoon() {
   voice.timer = setTimeout(() => { if (id === voice.id && answering()) submitGuess(); }, LOCK_MS);
 }
 
-let shelf = { S: null, list: null };
+let animeShelf = null, shelf = { S: null, list: null };
 function catalogue() {
+  if (app.v?.anime) return animeShelf ??= { title: makeCatalogue(ANIME).title, artist: ANIME.reduce((list, { anime }) => list.some(x => x.show === anime[0]) ? list : [...list, { show: anime[0], forms: [...new Set(anime.map(norm))] }], []) };
   const S = app.S ?? app.names;
-  if (!shelf.list || shelf.S !== S) shelf = { S, list: makeCatalogue([...SONGS, ...spotify.knownSongs(), ...(app.S?.tracks ?? app.names ?? [])]) };
+  if (!shelf.list || shelf.S !== S) shelf = { S, list: makeCatalogue([...SONGS, ...GENRES.flatMap(g => g.songs), ...spotify.knownSongs(), ...(app.S?.tracks ?? app.names ?? [])]) };
   return shelf.list;
 }
 function edit(change) {
@@ -384,14 +386,16 @@ function settle(ms) {
   settleTimer = setTimeout(() => $('#app').classList.remove('settling'), ms);
 }
 
-const partNames = { title: 'Title', artist: 'Artist' };
+// For an anime song the second answer is the show, and it is asked first.
+const partsOf = v => v?.anime ? ['artist', 'title'] : ['title', 'artist'];
+const partName = part => part === 'title' ? 'Title' : app.v?.anime ? 'Anime' : 'Artist';
 function celebrate(v, old) {
   const { type, p, hits, pts } = v.last, mine = me() === null || p === me(), name = v.names[p];
   if (type === 'buzz') { sfx('buzz', p); buzzPhone(40); say(`${name} buzzed.`); }
   if (type === 'hit') {
-    const what = hits.length === 2 ? 'Both!' : `${partNames[hits[0]]}!`;
-    if (mine) { flash(p, 'hit', what, `+${pts}`); sfx('hit'); buzzPhone(60); } else toast(`${name} got the ${hits.join(' and ')}`);
-    say(`${name} got the ${hits.join(' and ')}, ${pts} points.`);
+    const what = hits.length === 2 ? 'Both!' : `${partName(hits[0])}!`;
+    if (mine) { flash(p, 'hit', what, `+${pts}`); sfx('hit'); buzzPhone(60); } else toast(`${name} got the ${hits.map(h => partName(h).toLowerCase()).join(' and ')}`);
+    say(`${name} got the ${hits.map(h => partName(h).toLowerCase()).join(' and ')}, ${pts} points.`);
   }
   if (type === 'miss' || type === 'pass') {
     const next = v.phase === 'answer' ? `${v.names[v.r.turn]} can steal it` : v.phase === 'year' ? 'On to the year' : lastPart(v) ? 'Now it plays on' : `${v.ladder[v.r.stage] - v.ladder[v.r.stage - 1]} more seconds`;
@@ -404,7 +408,7 @@ function celebrate(v, old) {
     sfx('reveal');
     const spot = [0, 1].filter(i => v.r.yearPts[i] === 60);
     if (spot.length) setTimeout(() => confetti($('.year-big'), spot[0] ? '#1f3fd6' : '#ff5a3c'), 450);
-    say(`It was ${v.track.title} by ${v.track.artists.join(', ')}, ${v.track.year}.`);
+    say(`It was ${v.track.title} by ${v.track.artists.join(', ')}${v.track.anime ? ` from ${v.track.anime}` : ''}, ${v.track.year}.`);
   }
   if (type === 'over') {
     const win = winner(v);
@@ -468,6 +472,8 @@ async function findSongs(d) {
   const n = songCount(d), used = usedSongs();
   if (d.pool === 'demo') return shuffle(sound.demoTracks()).slice(0, n);
   if (d.pool === 'hits') return spotify.resolveSongs(pickHits(n + SPARE, used), n);
+  if (d.pool === 'anime') return spotify.resolveSongs(pickAnime(n + SPARE, used), n);
+  if (d.pool === 'genre') return spotify.resolveSongs(pickGenres(n + SPARE, d.genres, used), n);
   if (d.pool === 'years') return spotify.resolveSongs(pickYears(n + SPARE, d.from, Math.min(d.to + 9, NOW), used), n);
   if (d.pool === 'mine') return spotify.loadTracks({ type: d.mine.type, id: d.mine.id }, n);
   const theirs = (d.mode === 'duel' ? app.guestPool : d.second) ?? [];
@@ -767,16 +773,16 @@ const guessInput = (next, keys) => html`${keys && html`inputmode="none"`} type="
 
 function guessFields(v, p) {
   const shared = v.mode === 'shared', key = `${v.round}-${v.r.stage}-${v.r.turn}`;
-  const open = ['title', 'artist'].filter(part => v.r.got[p][part] === undefined && !(shared && v.r.got[1 - p][part] !== undefined));
-  return ['title', 'artist'].map(part => {
-    if (open.includes(part)) return html`<div class="slot" data-key="${key}-${part}">${field(`g-${part}`, part === 'title' ? 'Song' : 'Artist', guessInput(part === open.at(-1) ? 'go' : 'next', shared && !ui.ownKeys))}${$(`#g-${part}`)?.value && html`<button type="button" class="wipe" data-key="wipe" data-act="wipe" data-part="${part}" aria-label="Clear ${part === 'title' ? 'the song' : 'the artist'}">${cross}</button>`}</div>`;
+  const open = partsOf(v).filter(part => v.r.got[p][part] === undefined && !(shared && v.r.got[1 - p][part] !== undefined));
+  return partsOf(v).map(part => {
+    if (open.includes(part)) return html`<div class="slot" data-key="${key}-${part}">${field(`g-${part}`, part === 'title' ? 'Song' : partName(part), guessInput(part === open.at(-1) ? 'go' : 'next', shared && !ui.ownKeys))}${$(`#g-${part}`)?.value && html`<button type="button" class="wipe" data-key="wipe" data-act="wipe" data-part="${part}" aria-label="Clear ${part === 'title' ? 'the song' : `the ${partName(part).toLowerCase()}`}">${cross}</button>`}</div>`;
     const by = v.r.got[p][part] !== undefined ? p : 1 - p;
-    return html`<p class="found p${by}" data-key="found-${part}"><span>${partNames[part]} found${shared ? ` by ${v.names[by]}` : ''}</span><b>+${v.r.got[by][part]}</b></p>`;
+    return html`<p class="found p${by}" data-key="found-${part}"><span>${partName(part)} found${shared ? ` by ${v.names[by]}` : ''}</span><b>+${v.r.got[by][part]}</b></p>`;
   });
 }
 
 // "Title" and "Artist" tags under a name, filled once that player has them.
-const tags = (v, p) => html`<span class="tags">${['title', 'artist'].map(part => html`<i class="${v.r.got[p][part] !== undefined ? 'has' : ''}">${partNames[part]}</i>`)}</span>`;
+const tags = (v, p) => html`<span class="tags">${partsOf(v).map(part => html`<i class="${v.r.got[p][part] !== undefined ? 'has' : ''}">${partName(part)}</i>`)}</span>`;
 
 function dial(v, p, flipped = false) {
   const year = clamp(ui.dial.years[p], v.yearMin, v.yearMax), wide = v.yearMax - v.yearMin > 100;
@@ -805,9 +811,10 @@ function soundPicker() {
     <p class="hint">Choose the Spotify app if this browser stays silent, which can happen on an iPhone. No peeking at the app or the lock screen.</p>`;
 }
 
+const genreNames = d => { const names = GENRES.filter(g => d.genres.includes(g.id)).map(g => g.name); return names.length > 3 ? `${names.length} genres` : names.join(', ') || 'By genre'; };
 const decadeName = d => `${d}s`;
 function songsLabel(d) {
-  return { demo: 'Demo tunes', hits: 'Big hits', both: 'Both of you', years: `${decadeName(d.from)} to ${decadeName(d.to)}`, mine: d.mine?.name ?? 'My music' }[d.pool];
+  return { demo: 'Demo tunes', hits: 'Big hits', anime: 'Anime', genre: genreNames(d), both: 'Both of you', years: `${decadeName(d.from)} to ${decadeName(d.to)}`, mine: d.mine?.name ?? 'My music' }[d.pool];
 }
 
 /* ---------- screens ---------- */
@@ -862,6 +869,8 @@ const screens = {
 const art = {
   hits: html`<svg viewBox="0 0 120 60" aria-hidden="true"><path d="M8 60V38h18v22zM34 60V24h18v36zM60 60V8h18v52zM86 60V30h18v30z" fill="#ffd23f"/></svg>`,
   both: html`<svg viewBox="0 0 120 60" aria-hidden="true"><circle cx="46" cy="30" r="26" fill="#ff5a3c"/><circle cx="76" cy="30" r="26" fill="#1f3fd6"/><path d="M61 8.8a26 26 0 0 1 0 42.4 26 26 0 0 1 0-42.4z" fill="#ffd23f"/></svg>`,
+  genre: html`<svg viewBox="0 0 120 60" aria-hidden="true">${[['#ff5a3c', 14, -10], ['#fff', 40, -3], ['#ffd23f', 66, 4]].map(([fill, x, turn]) => html`<g transform="rotate(${turn} ${x + 20} 34)"><rect x="${x}" y="12" width="40" height="40" rx="3" fill="${fill}"/><circle cx="${x + 20}" cy="32" r="13" fill="#14110f"/><circle cx="${x + 20}" cy="32" r="4" fill="${fill}"/></g>`)}</svg>`,
+  anime: html`<svg viewBox="0 0 120 60" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M0-6h120v72H0z" fill="#f3d9b0"/><circle cx="82" cy="24" r="18" fill="#d8381b"/><path d="M4 66 38 14l5 4 5-5 5 6 4-3 32 50z" fill="#1f3a63"/><path d="m27 31 11-17 5 4 5-5 5 6 4-3 9 14-7 5-5-6-6 8-6-7-6 6z" fill="#fff"/><path d="M-4 66V52q9-10 18 0 9-10 18 0 9-10 18 0 9-10 18 0 9-10 18 0 9-10 18 0 9-10 18 0v14z" fill="#35557f" stroke="#f7eedd" stroke-width="2.500"/></svg>`,
   years: html`<svg viewBox="0 0 120 60" aria-hidden="true">${[56, 46, 36, 26, 16].map((r, i) => html`<circle cx="60" cy="60" r="${r}" fill="${['#ff5a3c', '#14110f', '#ffd23f', '#14110f', '#fff'][i]}"/>`)}</svg>`,
   mine: html`<svg viewBox="0 0 120 60" aria-hidden="true"><circle cx="74" cy="30" r="26" fill="#14110f"/><circle cx="74" cy="30" r="9" fill="#ffd23f"/><rect x="18" y="4" width="52" height="52" rx="3" fill="#fff"/><path d="M44 45 31 32a7.5 7.5 0 0 1 13-8 7.5 7.5 0 0 1 13 8z" fill="#ff5a3c"/></svg>`,
   demo: html`<svg viewBox="0 0 120 60" aria-hidden="true"><rect x="16" y="8" width="88" height="60" rx="4" fill="#14110f"/>${[0, 1, 2, 3, 4, 5].map(i => html`<rect x="${20 + i * 13.5}" y="8" width="12" height="60" fill="#fff"/>`)}${[0, 1, 3, 4].map(i => html`<rect x="${28.5 + i * 13.5}" y="8" width="8" height="32" fill="#14110f"/>`)}</svg>`,
@@ -869,6 +878,8 @@ const art = {
 const pools = [
   ['hits', 'Big hits', 'The most streamed songs'],
   ['both', 'Both of you', 'A mix of what you each play most'],
+  ['genre', 'By genre', 'Rock, hip hop, K-pop and more'],
+  ['anime', 'Anime', 'Name the anime and its song'],
   ['years', 'Through the years', 'Anything from 1950 to now'],
   ['mine', 'My music', 'Liked songs, top songs, playlists'],
   ['demo', 'Demo tunes', 'Eight classics, no Spotify needed'],
@@ -881,6 +892,7 @@ function whyNot(d) {
   if (!app.clientId) return 'Spotify is not set up here yet.';
   if (!signedIn()) return d.pool === 'both' && d.mode === 'shared' ? 'Both players need to sign in first.' : 'Sign in to Spotify first.';
   if (d.pool === 'both' && d.mode === 'shared' && !d.second?.length) return `${cleanName(d.names[1], 'Player 2')} needs to sign in first.`;
+  if (d.pool === 'genre' && !d.genres.length) return 'Pick a genre first.';
   if (d.pool === 'mine' && !d.mine) return 'Pick a list of songs first.';
   return '';
 }
@@ -910,6 +922,9 @@ function poolPanel(d) {
   if (!signedIn()) return html`<div class="panel" data-key="sign"><p>These songs play through Spotify, so sign in first.</p><p class="hint">Needs Spotify Premium, and your account has to be added as a user of this Spotify app.</p></div>`;
   const out = html`<button type="button" class="link" data-act="signout">Sign out of Spotify</button>`;
   if (d.pool === 'hits') return html`<div class="panel" data-key="hits"><p class="hint">A fixed list, not live: Spotify does not share a most streamed chart.</p>${out}</div>`;
+  if (d.pool === 'anime') return html`<div class="panel" data-key="anime"><p>Openings, endings and film songs. The anime and the song both count.</p>${out}</div>`;
+  if (d.pool === 'genre') return html`<div class="panel" data-key="genre"><div class="genres" role="group" aria-label="Genres to include">${GENRES.map(g => html`<button type="button" data-act="genre" data-id="${g.id}" aria-pressed="${yes(d.genres.includes(g.id))}">${g.name}</button>`)}</div>
+    <p class="hint">Tap as many as you like.</p>${out}</div>`;
   if (d.pool === 'both') return html`<div class="panel" data-key="both2"><p>${location.protocol === 'https:' ? 'The other player adds their songs from their own phone' : 'The other player signs in on this screen'}, once they are in the room.</p>${out}</div>`;
   if (d.pool === 'years') return html`<div class="panel" data-key="years"><p class="range"><b>${decadeName(d.from)}</b>${d.from !== d.to && html` to <b>${decadeName(d.to)}</b>`}</p>
     <div class="decades" role="group" aria-label="Decades to include">${[1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020].map(y => html`<button type="button" data-act="decade" data-y="${y}" aria-pressed="${yes(y >= d.from && y <= d.to)}" aria-label="${y}s">${String(y).slice(2)}s</button>`)}</div>
@@ -935,7 +950,7 @@ function setupScreen() {
         ${[['Player 1, near side', 'name0'], ['Player 2, far side', 'name1']].map(([label, bind], p) => html`<div class="tint p${p}">${field(bind, label, html`type="text" value="${d.names[p]}" placeholder="Name" maxlength="14" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" data-bind="${bind}"`)}</div>`)}</div>`}
       <section data-key="begin"><h2>Which game?</h2><div class="seg">${[['beginning', 'Classic', 'From the first second'], ['random', 'Random spot', 'Starts mid-song']].map(([id, name, note]) => html`<button type="button" data-act="begin" data-id="${id}" aria-pressed="${yes((d.start ?? 'beginning') === id)}"><b>${name}</b><small>${note}</small></button>`)}</div></section>
       <section data-key="songs"><h2>Which songs?</h2>
-        <div class="cards">${pools.filter(([id]) => !app.preview || id === 'demo').map(([id, name, note]) => html`<button type="button" class="card ${id}" data-act="pool" data-id="${id}" aria-pressed="${yes(d.pool === id)}">${art[id]}<b>${name}</b><small>${note}</small></button>`)}</div>
+        <div class="cards">${pools.filter(([id]) => app.preview ? id === 'demo' : id !== 'genre' || GENRES.length > 1).map(([id, name, note]) => html`<button type="button" class="card ${id}" data-act="pool" data-id="${id}" aria-pressed="${yes(d.pool === id)}">${art[id]}<b>${name}</b><small>${note}</small></button>`)}</div>
         ${poolPanel(d)}</section>
       <section data-key="rounds"><h2>How many?</h2><div class="seg">${counts.map(n => html`<button type="button" data-act="rounds" data-n="${n}" aria-pressed="${yes(rounds === n)}"><b>${n}</b><small>songs</small></button>`)}</div></section>
       <section data-key="level"><h2>How hard?</h2><div class="seg">${Object.entries(LADDERS).map(([id, l]) => html`<button type="button" data-act="ladder" data-id="${id}" aria-pressed="${yes(d.ladder === id)}"><b>${id[0].toUpperCase() + id.slice(1)}</b><small>${duel ? `${l.join(' ')}s` : `${l.slice(0, -1).join(' ')}s, on`}</small></button>`)}</div>
@@ -1043,18 +1058,18 @@ const mic = html`<svg viewBox="0 0 24 24" width="22" aria-hidden="true"><rect x=
 
 function answerScreen(v) {
   const p = v.r.turn, steal = v.r.tried.length > 0, left = secondsLeft();
-  const open = ['title', 'artist'].filter(part => v.r.got[0][part] === undefined && v.r.got[1][part] === undefined);
+  const second = `the ${partName('artist').toLowerCase()}`, open = partsOf(v).filter(part => v.r.got[0][part] === undefined && v.r.got[1][part] === undefined);
   if (!open.includes(ui.field)) ui.field = open[0];
   const typed = $(`#g-${ui.field}`)?.value ?? '', filled = open.filter(part => $(`#g-${part}`)?.value.trim());
   const picks = ['off', 'blocked', 'silent'].includes(voice.state) ? suggest(typed, catalogue()[ui.field]) : [];
-  const missing = open.filter(part => !filled.includes(part)), what = missing.length === 2 ? 'the song, the artist, or both' : missing[0] === 'artist' ? 'the artist' : 'the song';
+  const missing = open.filter(part => !filled.includes(part)), what = missing.length === 2 ? (v.anime ? 'the anime, the song, or both' : 'the song, the artist, or both') : missing[0] === 'artist' ? second : 'the song';
   const status = {
     on: html`<b>${voice.text || (filled.length ? `And ${what}?` : 'Listening')}</b><small>${voice.text ? 'Listening' : `Say ${what}`}</small>`,
     lock: html`<b>Locking it in</b><small>Wrong? Clear it</small>`,
     blocked: html`<b>The microphone is off</b><small>Tap Speak and allow it, or type</small>`,
     silent: html`<b>Did not catch that</b><small>Tap Speak to try again, or type</small>`,
     unsure: html`<b>Is that right?</b><small>Fix it, speak again or lock it in</small>`,
-    off: typed ? '' : canListen() ? html`<b>Tap Speak and say it</b><small>Or type a few letters</small>` : html`<b>Type ${ui.field === 'title' ? 'the song' : 'the artist'}</b><small>A few letters are enough</small>`,
+    off: typed ? '' : canListen() ? html`<b>Tap Speak and say it</b><small>Or type a few letters</small>` : html`<b>Type ${ui.field === 'title' ? 'the song' : second}</b><small>A few letters are enough</small>`,
   }[voice.state];
   return html`<main class="answer p${p} ${ui.ownKeys ? 'own' : ''}" data-key="answer${v.round}-${v.r.stage}-${p}">
     <header><div><p>${steal ? 'Steal it' : 'Your answer'}</p><h1>${v.names[p]}</h1></div><span id="clock" class="clock ${left <= 5 ? 'late' : ''}" role="timer" aria-label="Seconds left">${left}</span></header>
@@ -1086,7 +1101,7 @@ function duelScreen(v) {
     <div class="stage p${p} tall">${menuButton}<span class="count">${v.round + 1}<small>of ${v.total}</small></span>
       ${r.years[p] !== null ? html`<div class="locked"><b>${r.years[p]}</b><small>Locked. Waiting for ${other}</small></div>` : html`<h2>What year?</h2>${dial(v, p)}<button class="btn big" data-act="year" data-p="${p}">Lock the year</button>`}</div>
     <div class="sheet">${status}<p class="hint center">60 points for the exact year, fewer when you are close.</p></div></main>`;
-  const all = ['title', 'artist'].every(part => r.got[p][part] !== undefined), open = ['title', 'artist'].filter(part => r.got[p][part] === undefined);
+  const all = ['title', 'artist'].every(part => r.got[p][part] !== undefined), open = partsOf(v).filter(part => r.got[p][part] === undefined);
   if (open.length && !open.includes(ui.field)) ui.field = open[0];
   const typed = $(`#g-${ui.field}`)?.value ?? '', picks = r.done[p] || ['on', 'lock', 'unsure'].includes(voice.state) ? [] : suggest(typed, catalogue()[ui.field], 2), heardIt = { on: voice.text || 'Listening', lock: 'Sending it', blocked: 'The microphone is off. Allow it, or type', silent: 'Did not catch that', unsure: 'Is that right?', off: '' }[voice.state];
   const loud = !!sounding();                                // the microphone would hear the song
@@ -1111,9 +1126,9 @@ function revealScreen(v) {
   return html`<main class="reveal" data-key="reveal${v.round}">${netBanner()}${scorebar(v)}
     <div class="sleeve-wrap"><div class="sleeve ${now ? 'playing' : ''}"><div class="record">${disc({})}</div>
       ${cover ? html`<img src="${cover}" alt="Album cover">` : html`<div class="blank" aria-hidden="true"><span>${t.title}</span></div>`}</div></div>
-    <div class="sheet"><div class="answer-text"><div><h1 class="${t.title.length > 26 ? 'long' : ''}">${t.title}</h1><p>${t.artists.join(', ')}</p>${from && html`<p class="from">${from}</p>`}</div><b class="year-big">${t.year}</b></div>
+    <div class="sheet"><div class="answer-text"><div><h1 class="${t.title.length > 26 ? 'long' : ''}">${t.title}</h1><p>${t.artists.join(', ')}</p>${t.anime && html`<p class="show">${t.anime}</p>`}${from && html`<p class="from">${from}</p>`}</div><b class="year-big">${t.year}</b></div>
       <div class="split">${[0, 1].map(p => html`<section class="p${p}" aria-label="${v.names[p]}"><h2><span>${v.names[p]}</span><b>+${(r.got[p].title ?? 0) + (r.got[p].artist ?? 0) + r.yearPts[p]}</b></h2>
-        <ul>${line('Title', r.got[p].title)}${line('Artist', r.got[p].artist)}${line(html`${r.years[p]}, <small>${offBy(r.years[p], t.year)}</small>`, r.yearPts[p])}</ul></section>`)}</div>
+        <ul>${line('Title', r.got[p].title)}${line(partName('artist'), r.got[p].artist)}${line(html`${r.years[p]}, <small>${offBy(r.years[p], t.year)}</small>`, r.yearPts[p])}</ul></section>`)}</div>
       ${trouble('hear')}
       <div class="row tools">${host && html`<div class="fix" role="group" aria-label="Correct the year"><button data-act="fix" data-n="-1" aria-label="One year earlier">-</button><span>Wrong year?</span><button data-act="fix" data-n="1" aria-label="One year later">+</button></div>`}
         ${canHear && html`<button class="btn small plain" data-act="${now || audio.starting ? 'hush' : 'hear'}">${audio.starting ? 'Cueing' : now ? 'Stop' : 'Play chorus'}</button>`}</div>
@@ -1147,7 +1162,11 @@ function render() {
   next.innerHTML = html`${screens[app.screen]()}${app.menu && menuSheet()}
     ${app.busy && html`<div class="overlay busy" data-key="busy" role="status"><div class="record show playing">${disc({})}${arm}</div><p>${app.busy}</p><button class="btn small plain" data-act="cancel">Cancel</button></div>`}`.s;
   morphKids($('#app'), next);
+  const look = themed() ? 'anime' : '';
+  if (document.documentElement.dataset.look !== look) document.documentElement.dataset.look = look;
 }
+// Anime songs have a look of their own, see anime.css.
+const themed = () => app.v ? app.v.anime : app.role === 'guest' ? app.lobby?.songs === 'Anime' : ['setup', 'lobby'].includes(app.screen) && app.draft.pool === 'anime';
 
 /* ---------- taps and typing ---------- */
 
@@ -1169,6 +1188,10 @@ const actions = {
   rounds(el) { setDraft({ rounds: Number(el.dataset.n) }); },
   ladder(el) { setDraft({ ladder: el.dataset.id }); },
   begin(el) { device.set('start', el.dataset.id); setDraft({ start: el.dataset.id }); },
+  genre(el) {
+    const { id } = el.dataset, { genres } = app.draft, now = genres.includes(id) ? genres.filter(g => g !== id) : [...genres, id];
+    device.set('genres', now); setDraft({ genres: now });
+  },
   // One tap picks a decade, a second tap on another one makes it a range, a third starts over.
   decade(el) {
     const y = Number(el.dataset.y), { from, to } = app.draft, single = from === to;

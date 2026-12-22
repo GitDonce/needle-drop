@@ -116,7 +116,7 @@ section h2 { margin-bottom: 10px; }
 .card b { font: 400 15px/1.15 var(--display); padding: 0 12px; }
 .card small { font-size: 13px; line-height: 1.25; color: var(--soft); padding: 3px 12px 0; }
 .card.hits svg { background: var(--cobalt); } .card.both svg { background: var(--ink); }
-.card.years svg { background: var(--cobalt); } .card.mine svg { background: var(--tomato); } .card.demo svg { background: var(--tomato); }
+.card.genre svg { background: var(--cobalt); } .card.anime svg { background: var(--tomato); padding: 0; } .card.years svg { background: var(--cobalt); } .card.mine svg { background: var(--tomato); } .card.demo svg { background: var(--tomato); }
 .card.both svg, .card.mine svg { padding: 8px 0; }
 .card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .card[aria-pressed='true'] { background: var(--ink); color: #fff; box-shadow: 0 0 0 3px var(--ink); }
@@ -131,6 +131,9 @@ section h2 { margin-bottom: 10px; }
 .who-slot .btn { background: #fff; color: var(--ink); flex: none; }
 .tick { width: 28px; margin-right: 8px; flex: none; }
 .range { font-size: 18px; } .range b { font: 400 22px var(--display); }
+.genres { display: flex; flex-wrap: wrap; gap: 6px; }
+.genres button { min-height: 46px; padding: 0 15px; background: var(--mist); font-weight: 700; border-radius: 23px; }
+.genres [aria-pressed='true'] { background: var(--cobalt); color: #fff; }
 .decades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .decades button { height: 48px; background: var(--mist); font-weight: 700; border-radius: 10px; }
 .decades [aria-pressed='true'] { background: var(--cobalt); color: #fff; }
@@ -315,7 +318,7 @@ section > .btn.small { margin: 10px 0; }
 .answer-text { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
 .answer-text > div { min-width: 0; }
 .answer-text h1 { font-size: 24px; } .answer-text h1.long { font-size: 19px; }
-.answer-text p { font-size: 16px; margin-top: 4px; overflow-wrap: anywhere; } .answer-text .from { font-size: 14px; color: var(--soft); }
+.answer-text p { font-size: 16px; margin-top: 4px; overflow-wrap: anywhere; } .answer-text .show { font: 400 17px/1.2 var(--display); } .answer-text .from { font-size: 14px; color: var(--soft); }
 .year-big { flex: none; font: 400 36px/1 var(--display); background: var(--yellow); padding: 7px 9px; border-radius: 10px; animation: land .5s .5s var(--pop) both; }
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .split section { border-radius: 14px; padding: 10px 12px; min-width: 0; animation: slide .4s .2s both; }

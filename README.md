@@ -39,6 +39,7 @@ The game remembers your choice. If a song will not start, choose Try again, Chan
 
 - **Big hits:** a fixed list of songs known to be among the most streamed. It is not a live chart, because Spotify does not offer one.
 - **Both of you:** songs you both play most, then a fair mix from each of you. Your friend has to be added as a user (step 3) and signs in once on your phone. That sign-in is only used to read their top songs and is not kept. If Spotify shows the wrong account, choose "Not you?".
+- **Anime:** openings, endings and film songs. You name the anime and the song instead of the artist.
 - **Through the years:** songs from 1950 to 2026. Pick one decade, or a first and a last.
 - **My music:** your liked songs, your top songs, or a playlist you made or collaborate on.
 - **Demo tunes:** eight classical and traditional tunes, no Spotify needed.

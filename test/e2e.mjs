@@ -10,7 +10,7 @@ import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { PeerServer } from 'peer';
 import { createServer, lanAddress } from '../server.js';
-import { SONGS } from '../public/songs.js';
+import { SONGS, ANIME, GENRES, songKey } from '../public/songs.js';
 import { norm, titleOk, artistOk, showTitle } from '../public/match.js';
 
 const require = createRequire(import.meta.url);
@@ -30,10 +30,13 @@ const CLIENT_ID = 'e2e-client-id';
 /* ---------- a stand-in for Spotify and MusicBrainz ---------- */
 
 const uriOf = i => `spotify:track:${String(i).padStart(22, 'T')}`;
-const songOfUri = uri => SONGS[Number(uri.replace(/\D/g, ''))];
+// Everything the fake Spotify has. It lists anime songs under their Japanese titles.
+const listed = new Set(SONGS.map(songKey));
+const RECORDS = [...SONGS, ...ANIME, ...GENRES.flatMap(g => g.songs).filter(s => !listed.has(songKey(s)) && listed.add(songKey(s)))];
+const songOfUri = uri => RECORDS[Number(uri.replace(/\D/g, ''))];
 // Every release here is a reissue ten years late, so the original year has to come from elsewhere.
 const release = (song, extra = {}) => ({
-  name: `${song.title} - Remastered`, uri: uriOf(SONGS.indexOf(song)), duration_ms: 200_000, is_local: false, is_playable: true,
+  name: song.anime ? song.alts[0] ?? song.title : `${song.title} - Remastered`, uri: uriOf(RECORDS.indexOf(song)), duration_ms: 200_000, is_local: false, is_playable: true,
   artists: song.artists.map(name => ({ name })),
   album: { name: 'Reissue', release_date: `${Math.min(song.year + 10, 2026)}-03-01`, images: [{ url: 'https://i.scdn.co/image/big' }, { url: 'https://i.scdn.co/image/cover1' }] }, ...extra,
 });
@@ -145,9 +148,9 @@ class FakeSpotify {
   search(q, json) {
     this.searches.push(q);
     const text = norm(q.replace(/\b(track|artist):/g, ' '));
-    const song = SONGS.filter(s => text.includes(norm(s.title.replace(/["():]/g, ' '))) && text.includes(norm(s.artists[0]))).sort((a, b) => b.title.length - a.title.length)[0];
+    const song = RECORDS.filter(s => text.includes(norm(s.title.replace(/["():]/g, ' '))) && text.includes(norm(s.artists[0]))).sort((a, b) => b.title.length - a.title.length)[0];
     const other = { ...release(SONGS[0]), name: 'Something Else', uri: uriOf(9999), artists: [{ name: 'Nobody Known' }] };
-    if (!song || SONGS.indexOf(song) % 40 === 3) return json({ tracks: { items: [other] } });
+    if (!song || RECORDS.indexOf(song) % 40 === 3) return json({ tracks: { items: [other] } });
     return json({ tracks: { items: [other, release(song, { name: `${song.title} - Live at Wembley`, uri: uriOf(9998) }), release(song)] } });
   }
   // Every song has its chorus at 1:05 and 2:05. Now and then the service knows nothing.
@@ -295,6 +298,7 @@ async function signIn(person, button, who) {
 }
 
 async function joinWithCode(guest, code, name) {
+  await guest.see('#name');
   if (await guest.has('.modes')) { await guest.type('#name', name); await guest.type('#code', code); await guest.press('.join .btn'); }
   else { await guest.type('#name', name); await guest.press('.sheet .btn.big'); }
   await guest.see('.lobby.guest');
@@ -812,6 +816,31 @@ test('two phones, Both of you: the guest signs in on their own phone and plays s
   }
   await guest.see('.over'); await host.see('.over');
   assert.deepEqual(await scores(host), await scores(guest));
+});
+
+if (GENRES.length > 1) test('one phone, by genre: only those songs', async world => {
+  const phone = await Person.open(world, PHONE, { auto: true });
+  await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await signIn(phone, '.bar [data-act="signin"]', 'ann');
+  await phone.press('.card.genre'); await phone.see('.genres'); for (const id of ['rock', 'pop']) await phone.press(`.genres [data-id="${id}"]`);
+  await phone.see('.hint:has-text("Pick a genre first")'); for (const id of ['kpop', 'metal']) await phone.press(`.genres [data-id="${id}"]`); await phone.look('genres');
+  await phone.press('[data-act="rounds"][data-n="10"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
+  let S = await phone.state(); const of = id => new Set(GENRES.find(g => g.id === id).songs.map(songKey));
+  assert.equal(S.tracks.length, 10); assert.ok(S.tracks.every(t => of('kpop').has(songKey(t)) || of('metal').has(songKey(t)))); assert.ok(S.tracks.some(t => of('kpop').has(songKey(t))) && S.tracks.some(t => of('metal').has(songKey(t))));
+});
+
+test('one phone, anime: the show counts instead of the artist, in a look of its own', async world => {
+  const phone = await Person.open(world, PHONE, { auto: true });
+  await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await signIn(phone, '.bar [data-act="signin"]', 'ann');
+  await phone.press('.card.anime'); await phone.look('anime-setup'); await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
+  assert.equal(await phone.page.evaluate(() => document.documentElement.dataset.look), 'anime');
+  const S = await phone.state(), t = S.tracks[0]; assert.ok(S.tracks.every(x => x.anime));
+  await phone.press('.record'); await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0');
+  assert.equal(await phone.text('.answer .slot .field span'), 'Anime'); await phone.look('anime-answer');
+  for (const c of norm(t.anime[0]).slice(0, 5)) await phone.press(c === ' ' ? '.key.space' : /\d/.test(c) ? '.key.wide' : `.key[data-char="${c}"]`);
+  await phone.see('.pick'); await phone.look('anime-suggestions'); await phone.type('#g-artist', typo(t.anime[0])); await phone.type('#g-title', typo(t.title)); await phone.press('.lock');
+  await phone.see('.years .dial'); assert.deepEqual((await phone.state()).scores, [200, 0]);
+  await phone.gone('.flash'); for (const p of [0, 1]) await phone.press(`[data-act="year"][data-p="${p}"]`);
+  await phone.see('.reveal'); assert.equal(await phone.text('.answer-text .show'), t.anime[0]); await phone.look('anime-reveal');
 });
 
 test('one phone, Through the years: decade range', async world => {

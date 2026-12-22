@@ -310,6 +310,16 @@ test('resolveSongs never plays a namesake, a tribute act or another part of the 
   assert.equal(await get(["Stayin' Alive", 'Bee Gees'], ['yes', 'Staying Alive', 'Bee Gees']), 'yes');
 });
 
+test('resolveSongs finds an anime song under its Japanese or its Latin name, but not the short TV cut', async () => {
+  let items; const seen = [], ours = { title: 'Gurenge', alts: ['紅蓮華'], artists: ['LiSA'], artistAlts: [], anime: ['Demon Slayer', 'Kimetsu no Yaiba'], year: 2019 };
+  const p = await page({ routes: { 'GET /search': c => { seen.push(c.q.get('q')); return { tracks: { items } }; } } });
+  const get = async (...found) => { items = found.map(([id, name, artist]) => song(id, { name, artist })); return p.sp.resolveSongs([ours], 1).then(r => r[0], () => null); };
+  const got = await get(['no', '紅蓮華', 'Piano Covers'], ['yes', '紅蓮華', 'LiSA']);
+  assert.deepEqual([got.clip.uri, got.title, got.year, got.anime, got.alts], [uri('yes'), 'Gurenge', 2019, ours.anime, ours.alts]);
+  assert.equal((await get(['tv', 'Gurenge - TV Size', 'LiSA'], ['full', 'Gurenge', 'LiSA'])).clip.uri, uri('full'));
+  seen.length = 0; assert.equal(await get(['no', 'Homura', 'LiSA']), null); assert.ok(seen.includes('紅蓮華 LiSA'));
+});
+
 // ---- release years ----
 test('originalYear finds the first release, one polite request at a time', async t => {
   const run = clock(t);

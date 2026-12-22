@@ -130,3 +130,15 @@ test('shared phone: whoever passed stays out while the song goes on, until they 
   a(1, { type: 'giveup' }); assert.equal(a(1, { type: 'buzz' }), true); a(1, { type: 'guess', title: 'wrong' }); a(0, { type: 'guess' });
   a(0, { type: 'heard' }); a(1, { type: 'giveup' }); a(0, { type: 'more' }); a(0, { type: 'heard' }); a(0, { type: 'giveup' }); assert.deepEqual([S.last.type, S.phase], ['gaveup', 'year']);
 });
+
+test('anime songs: the show is the second answer, under any of its names, and the title in any spelling', () => {
+  const tracks = [{ title: 'Gurenge', alts: ['Red Lotus'], artists: ['LiSA'], anime: ['Demon Slayer', 'Kimetsu no Yaiba'], year: 2019, clip: {} }, { title: 'Halo', artists: ['Beyoncé'], year: 2008, clip: {} }];
+  const S = newGame({ mode: 'duel', names: ['A', 'B'], tracks, ladder: 'normal' }), a = (p, x) => apply(S, p, { round: S.round, ...x });
+  assert.equal(viewFor(S, 1).anime, true); assert.ok(!/Demon|Gurenge|LiSA|Kimetsu/.test(JSON.stringify(viewFor(S, 1))), 'nothing gives it away');
+  a(0, { type: 'heard' }); a(0, { type: 'guess', title: 'gurenje', artist: 'LiSA' }); a(1, { type: 'guess', title: 'red lotus', artist: 'kimetsu no yaeba' });
+  assert.deepEqual(S.scores, [100, 200], 'the singer is not the show');
+  a(0, { type: 'guess', artist: 'demon slayer' }); assert.equal(S.phase, 'year');
+  a(0, { type: 'year', year: 2019 }); a(1, { type: 'year', year: 1990 });
+  assert.equal(viewFor(S, 1).track.anime, 'Demon Slayer'); assert.equal(S.log[0].artist, 'Demon Slayer, LiSA');
+  a(0, { type: 'next' }); assert.equal(viewFor(S, 1).anime, false);
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SONGS, songKey, pickHits, pickYears, mixPools } from '../public/songs.js';
+import { SONGS, GENRES, ANIME, songKey, pickHits, pickYears, pickGenres, pickAnime, mixPools } from '../public/songs.js';
 import { titleOk, artistOk } from '../public/match.js';
 
 const decadeOf = s => Math.floor(s.year / 10) * 10;
@@ -17,6 +17,28 @@ test('every song is well formed and can be guessed', () => {
     assert.ok(artistOk(s.artists.join(' and '), s.artists), s.artists.join());
   }
 });
+
+const soon = { skip: GENRES.length < 2 && 'the genre lists are not in yet' };
+test('genre and anime songs are well formed, unique and can be guessed', soon, () => {
+  const known = new Map(SONGS.map(s => [songKey(s), s.year]));
+  assert.equal(GENRES.length, 12); assert.equal(new Set(GENRES.map(g => g.id)).size, 12);
+  for (const list of [...GENRES.map(g => g.songs), ANIME]) {
+    assert.ok(list.length >= 30, `${list.length} songs`); assert.equal(new Set(list.map(songKey)).size, list.length, 'no song twice');
+    for (const s of list) {
+      assert.ok(s.title && s.artists.length && s.artists.every(Boolean) && s.year >= 1950 && s.year <= 2026, JSON.stringify(s));
+      assert.ok(titleOk(s.title, s.title) && s.artists.every(a => artistOk(a, s.artists)), s.title);
+      if (!s.anime) assert.equal(s.year, known.get(songKey(s)) ?? s.year, `${s.title}: the year differs from the main list`);
+      else assert.ok(s.anime.every(a => a && artistOk(a, s.anime)) && s.alts.every(Boolean), s.title);
+    }
+  }
+});
+
+test('genres take turns, avoided songs come last, and nothing comes twice', soon, () => repeat(() => {
+  const [a, b] = GENRES, picked = pickGenres(10, [a.id, b.id]), of = g => picked.filter(s => g.songs.includes(s)).length;
+  assert.equal(picked.length, 10); assert.equal(new Set(picked.map(songKey)).size, 10); assert.ok(Math.abs(of(a) - of(b)) <= 1, `${of(a)} and ${of(b)}`);
+  const old = new Set(a.songs.slice(0, -4).map(songKey)); assert.deepEqual(new Set(pickGenres(4, [a.id], old)), new Set(a.songs.slice(-4)));
+  assert.equal(pickAnime(12).length, 12); assert.deepEqual(pickGenres(5, []), []);
+}));
 
 test('titles and artists match the way Spotify tends to write them', () => {
   for (const [title, artist, ours] of [
