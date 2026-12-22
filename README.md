@@ -58,7 +58,7 @@ The game remembers your choice. If a song will not start, choose Try again, Chan
 - **Two phones:** you both guess at every clip, and both can score.
 - **One phone:** buzz first and answer within 45 seconds. If you miss something, the other player can steal it. In the Random spot game, songs start somewhere in the middle. When the guessing is over, the chorus plays until the next song. It is found with timed lyrics from lrclib.net (title and artist are sent there), or guessed from the length of the song.
 
-If you buzzed too early, Cancel takes it back and the song plays on. If you both press Pass while listening, the song is skipped.
+If you buzzed too early, Cancel takes it back and the song plays on. If you both press Pass while listening, you go straight to guessing the year.
 
 Answer by voice (the phone's own speech recognition, from Apple or Google), or type a few letters and pick a suggestion. When the far player answers, the screen turns to them.
 - Typos are fine. One of title or artist is enough to score.

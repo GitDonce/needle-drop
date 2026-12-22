@@ -240,7 +240,7 @@ function show(v, quiet = false) {
   if (v.phase === 'answer' && (moved || old.r.turn !== v.r.turn)) voiceSoon(old.phase === 'listen' ? 0 : 1300);
   if (v.last?.type === 'cancel' && old.phase === 'answer') {
     if (nextClip(v).from) autoPlay(450, true); else partOver();             // the rest of the clip that the buzz cut off
-  } else if (v.phase === 'listen' && moved) autoPlay(v.last?.type === 'skipped' && old.round !== v.round ? 2600 : old.round === v.round ? 1900 : 500);
+  } else if (v.phase === 'listen' && moved) autoPlay(old.round === v.round ? 1900 : 500);
 }
 
 // The next clip starts by itself. Only the first one of a game needs a tap, which also unlocks the sound.
@@ -405,7 +405,7 @@ function celebrate(v, old) {
     else if (me() === null) { flash(p, 'pass', 'Pass', next); say(`${name} passed.`); }
   }
   if (type === 'cancel') say(`${name} took the buzz back.`);
-  if (type === 'skipped') { flash(0, 'pass', 'Skipped', `It was ${v.last.title} by ${v.last.artist}`, 2400); say(`Skipped. It was ${v.last.title} by ${v.last.artist}.`); }
+  if (type === 'gaveup') { flash(0, 'pass', 'Pass', 'On to the year'); say('Both passed. On to the year.'); }
   if (type === 'reveal') {
     sfx('reveal');
     const spot = [0, 1].filter(i => v.r.yearPts[i] === 60);
@@ -830,7 +830,7 @@ const screens = {
           ${field('code', 'Have a code?', html`type="text" placeholder="ABCD" value="${app.code}" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" data-bind="code"`)}
           <button class="btn">Join</button></form>`}
       <details class="how"><summary>How to play</summary>
-        <p>A song plays for a few seconds. Name the title or the artist. If nobody gets it, the song plays on after three seconds, for fewer points. You have 13 seconds to answer. Buzzed too early? Cancel, and the song plays on. If you both press Pass, it is skipped.</p>
+        <p>A song plays for a few seconds. Name the title or the artist. If nobody gets it, the song plays on after three seconds, for fewer points. You have 13 seconds to answer. Buzzed too early? Cancel, and the song plays on. If you both press Pass, you go straight to the year.</p>
         <p>After you buzz, say the answer out loud. Or type a few letters and tap the right one.</p>
         <p>Then both of you guess the year. Close counts, and so do typos. The chorus plays until the next song.</p></details>
       ${pageVersion !== 'dev' && html`<p class="hint center">Version ${pageVersion.replace(/^\d{4}(\d\d)(\d\d)(\d\d)(\d\d)-.*$/, (all, m, d, h, min) => `${Number(d)}.${Number(m)}. ${h}:${min} UTC`)}</p>`}
@@ -1018,7 +1018,7 @@ function tableScreen(v) {
   const out = p => live && !!r.passed?.[p];
   const passer = p => live && html`<button class="giveup p${p}" data-key="giveup${p}" data-act="giveup" data-p="${p}" aria-label="${v.names[p]}, ${out(p) ? 'take back the pass' : 'pass'}">${out(p) ? 'Undo' : 'Pass'}</button>`;
   const half = p => html`<button class="half p${p} ${live && !out(p) ? 'live' : ''}" data-key="half${p}" data-act="buzz" data-p="${p}" ${(!live || out(p)) && html`disabled`} aria-label="${v.names[p]}, buzz">
-    <span class="mid">${out(p) ? html`<b class="ready">Passed</b><small>Skips if ${v.names[1 - p]} passes too</small>` : live ? html`<b class="shout">Buzz</b>` : html`<b class="ready">${r.stage ? 'Play on' : 'Get ready'}</b><small>${audio.starting ? 'Dropping the needle' : audio.warming ? 'Getting Spotify ready' : 'Tap the record to play'}</small>`}</span>
+    <span class="mid">${out(p) ? html`<b class="ready">Passed</b><small>If ${v.names[1 - p]} passes too, guess the year</small>` : live ? html`<b class="shout">Buzz</b>` : html`<b class="ready">${r.stage ? 'Play on' : 'Get ready'}</b><small>${audio.starting ? 'Dropping the needle' : audio.warming ? 'Getting Spotify ready' : 'Tap the record to play'}</small>`}</span>
     <span class="who"><span class="nick">${v.names[p]}</span>${tags(v, p)}<b data-score="${p}">${v.scores[p]}</b></span></button>`;
   return html`<main class="table">${upright}${half(1)}${half(0)}${passer(1)}${passer(0)}
     <div class="deck">${menuButton}${recordFor(v)}

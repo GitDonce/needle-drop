@@ -454,7 +454,7 @@ test('double taps count once, also on two phones', { clientId: '' }, async world
   assert.equal((await host.state()).r.stage, 1, 'the game goes on where it was');
 });
 
-test('one phone: clips carry on, and two passes skip the song', async world => {
+test('one phone: clips carry on, and two passes lead to the year', async world => {
   const phone = await Person.open(world, PHONE), done = () => phone.see('.record:not(.playing):not(.starting)');
   await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await signIn(phone, '.bar [data-act="signin"]', 'ann');
   await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
@@ -469,8 +469,9 @@ test('one phone: clips carry on, and two passes skip the song', async world => {
 
   await phone.press('[data-act="giveup"][data-p="0"]'); await phone.look('one-passed');
   assert.ok(await phone.has('.half.p0[disabled]') && await phone.has('.half.p1.live'), 'only the other side can still buzz');
-  await phone.press('[data-act="giveup"][data-p="1"]'); await phone.see('.flash:has-text("Skipped")'); await phone.look('skipped');
-  S = await phone.state(); assert.deepEqual([S.round, S.phase, S.scores], [1, 'listen', [0, 0]]);
+  await phone.press('[data-act="giveup"][data-p="1"]'); await phone.see('.flash:has-text("On to the year")'); await phone.look('both-passed');
+  S = await phone.state(); assert.deepEqual([S.round, S.phase, S.scores], [0, 'year', [0, 0]]);
+  await phone.gone('.flash'); await sharedYears(phone, [0, 0]); await next(phone); S = await phone.state(); assert.equal(S.round, 1);
 
   // A buzz cuts the first clip short: the next one carries on from right there.
   await phone.gone('.flash'); const cut = S.tracks[1].clip.uri;
@@ -534,7 +535,9 @@ test('one phone: buzz and say it, songs start by themselves, the far player gets
   }
   await phone.see('.more.soon'); checkClips((await heardClips(phone)).slice(-2), uri, 5, cutAt);
   S = await phone.state(); assert.deepEqual([S.round, S.r.stage, S.phase], [2, 0, 'listen']);
-  await phone.press('[data-act="giveup"][data-p="0"]'); await phone.press('[data-act="giveup"][data-p="1"]'); await phone.see('.flash:has-text("Skipped")');
+  await phone.press('[data-act="giveup"][data-p="0"]'); await phone.press('[data-act="giveup"][data-p="1"]'); await phone.see('.flash:has-text("On to the year")'); await phone.see('.years .dial');
+  await phone.wait(1700); assert.ok(Math.abs((await heardClips(phone)).findLast(e => e.start === uri).from / 1000 - 64.2) < .3, 'the chorus plays while they guess the year');
+  await sharedYears(phone, [0, 0]); await next(phone);
   await phone.see('.record.playing'); assert.equal((await phone.state()).round, 3);
 
   // Without a microphone the keys are there, and a typo still counts. A wrong pair plays on by itself.
