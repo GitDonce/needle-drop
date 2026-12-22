@@ -106,7 +106,7 @@ export default function ({ test, assert, startMode, PHONE, TALL, showTitle }) {
     assert.deepEqual([S.result.why, S.picks[0], S.hearts], ['one', null, 3], 'no answer is a wrong answer');
     assert.equal(await phone.text('.p0 .team-said'), 'No answer'); await phone.wait(600); await phone.look('team time up');
     // A double tap on Next starts one song and picks nothing.
-    await phone.twice('.p0 .team-next', 120); await live(phone); S = await phone.game();
+    await phone.see('#app:not(.settling) .p0 .team-next'); await phone.twice('.p0 .team-next', 120); await live(phone); S = await phone.game();
     assert.deepEqual([S.round, S.phase, S.picks], [1, 'ask', [null, null]]);
     // Both fingers land in the same instant, both right: judged once.
     await fingers(phone, [await centre(phone, opt(0, rightOf(S, 0))), await centre(phone, opt(1, rightOf(S, 1)))]);
@@ -130,7 +130,7 @@ export default function ({ test, assert, startMode, PHONE, TALL, showTitle }) {
     assert.deepEqual([S.hearts, S.boss, S.secs], [1, true, 6]);
     await phone.page.waitForSelector('.team-reveal .team-answer', { timeout: 9_000 }); S = await phone.game();     // the boss takes the last heart by time alone
     assert.deepEqual([S.result.why, S.hearts, S.done, S.picks], ['none', 0, true, [null, null]]);
-    await phone.twice('.p1 .team-next', 120); await phone.see('.over.team-over'); await phone.wait(400); await phone.look('team hearts gone');
+    await phone.see('#app:not(.settling) .p1 .team-next'); await phone.wait(600); await phone.twice('.p1 .team-next', 120); await phone.see('.over.team-over'); await phone.wait(400); await phone.look('team hearts gone');
     S = await phone.game();
     assert.deepEqual([S.phase, S.end, S.log.length], ['over', 'hearts', 5]); assert.equal(await best(phone), S.score);
     assert.ok(await phone.has('[data-act="start"]') && await phone.has('[data-act="tosetup"]') && await phone.has('[data-act="leave"]'), 'Play again, Change game and Home');
