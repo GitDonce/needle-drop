@@ -905,9 +905,9 @@ test('non-stop, skip and give up on one phone', async world => {
   // Give up after a buzz: the other one answers, and after both it is over.
   await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0'); await phone.wait(500); await phone.press('.answer [data-act="giveup"]'); await phone.see('.answer.p1'); await phone.gone('.flash');
   await phone.press('.answer [data-act="pass"]'); await phone.see('.reveal'); assert.deepEqual((await phone.state()).scores, [100, 0]);
-  // Another game: the skip is in the menu.
+  // Another game: the skip is in the menu as well.
   await phone.press('[data-act="menu"]'); await phone.press('.swap[data-id="quick"]'); await phone.see('.table.quick'); await phone.press('.record'); await phone.see('.quick-opt'); const round = (await phone.game()).round;
-  await phone.press('[data-act="menu"]'); await phone.press('[data-act="drop"]'); await phone.see('.toast:has-text("Skipped")'); await phone.see('.quick-opt'); assert.deepEqual([(await phone.game()).round, (await phone.game()).phase], [round + 1, 'pick']);
+  await phone.press('[data-act="menu"]'); await phone.press('.dialog [data-act="drop"]'); await phone.see('.toast:has-text("Skipped")'); await phone.see('.quick-opt'); assert.deepEqual([(await phone.game()).round, (await phone.game()).phase], [round + 1, 'pick']);
 });
 
 test('main page: both players connect Spotify there, and player 2 can be removed', async world => {
