@@ -1084,7 +1084,7 @@ test('games: the picker, a game with its own choice, reload, play again, and bac
   const phone = await Person.open(world, PHONE);
   await phone.page.goto(world.origin); await phone.see('.modes');
   await phone.type('#name', 'Ann'); await phone.press('[data-act="new"][data-mode="shared"]');
-  assert.deepEqual(await phone.page.$$eval('.game b', els => els.map(e => e.textContent)), ['Classic', 'Random spot', 'Bomb', 'Bluff', 'Blurry cover', 'Together', 'Timeline', 'Bid', 'Quick pick', 'Older or newer']);
+  assert.deepEqual(await phone.page.$$eval('.game b', els => els.map(e => e.textContent)), ['Classic', 'Random spot', 'Non-stop', 'Bomb', 'Bluff', 'Blurry cover', 'Together', 'Timeline', 'Bid', 'Quick pick', 'Older or newer']);
   assert.equal(await phone.page.getAttribute('.game[data-id="classic"]', 'aria-pressed'), 'true', 'Classic is the first choice');
   assert.ok(await phone.has('[data-key="rounds"]') && await phone.has('[data-key="level"]'), 'Classic has its own two choices');
   await phone.look('game picker');

@@ -46,7 +46,7 @@ export default function ({ test, assert, startMode, PHONE, TALL, showTitle }) {
       await choose(phone, wrongGap(S, 1)); await phone.press('.timeline-lock');
       await phone.see('.flash.miss.far'); await facing(phone, 0); await phone.gone('.flash');
       assert.match(await phone.text('.timeline-say'), /Steal it, Ann/); await phone.look('timeline steal'); await secret(phone);
-      assert.ok(!await phone.has('.record.playing'), 'locking stops the music');
+      assert.ok(await phone.has('.record.playing'), 'the song goes on while the other one steals');
       await phone.page.reload(); await facing(phone, 0); assert.equal((await phone.game()).phase, 'steal');
       await choose(phone, rightGap(S, 0)); await phone.look('timeline steal chosen');
       await phone.press('.timeline-lock'); await phone.see('.flash.hit.p0'); await answer(phone); await phone.look('timeline reveal stolen');

@@ -156,12 +156,12 @@ export default function ({ test, assert, startMode, Person, signIn, PHONE, TALL,
     assert.ok(px.colours.length > 1 && px.colours.length <= 16); await other.look('cover drawn for Spotify songs');
     S = await slam(other, 1); await other.press(opt(S.right)); await other.see('.cover-reveal');
     assert.deepEqual((await other.game()).scores, [0, 5]);
-    // Nobody slams: the cover gets as sharp as it gets, 24 by 24, the song runs out after 30 seconds and the answer comes by itself.
+    // Nobody slams: the cover gets as sharp as it gets, 24 by 24, and the song plays on for as long as they like, until both pass.
     S = await next(other); const round = S.round;
     await other.page.waitForFunction(() => JSON.parse(sessionStorage.getItem('nd-session')).G.S.step === 4, null, { timeout: 26_000 }); await other.wait(200);
     px = await hidden(other); assert.ok(px.colours.length > 36, 'the last step'); assert.equal(await other.text('.p0 .cover-pts'), '1point'); await other.look('cover at its sharpest');
-    await other.page.waitForSelector('.cover-reveal', { timeout: 12_000 }); S = await other.game();
-    assert.deepEqual([S.round, S.result, S.scores], [round, { by: null, pts: 0, why: 'nobody' }, [0, 5]]);
-    assert.match(await other.text('.cover-line'), /Nobody got it/);
+    await other.wait(12_000); S = await other.game(); assert.deepEqual([S.round, S.phase], [round, 'look'], 'still going after more than 30 seconds'); await playing(other);
+    await other.press('.cover-pass[data-p="0"]'); await other.press('.cover-pass[data-p="1"]'); await other.see('.cover-reveal'); S = await other.game();
+    assert.deepEqual([S.round, S.result, S.scores], [round, { by: null, pts: 0, why: 'skipped' }, [0, 5]]);
   });
 }
