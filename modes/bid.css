@@ -1,0 +1,91 @@
+/* Bid: the ladder of seconds lies between the two halves, and every rung can be read from both sides. */
+
+/* the bidding table */
+.table.bid { --rung: clamp(44px, calc(11dvh - 28px), 64px); background: var(--ink); }
+.bid-half { padding: 0 16px calc(12px + var(--bottom)); gap: 4px; }
+.bid-half.p1 { padding-bottom: calc(12px + var(--top)); }
+.bid-half .mid { gap: 5px; align-content: center; }
+.bid-half .mid small { font-size: 15px; line-height: 1.25; font-weight: 500; max-width: 290px; }
+.bid-half .ready { font-size: 24px; }
+.bid-half.is-idle .ready, .bid-half.is-idle .mid small { opacity: .72; }
+
+/* the clue hangs from the ladder like a tab, once on each side */
+.bid-clue { flex: none; max-width: 100%; min-height: 34px; display: flex; align-items: center; gap: 9px; padding: 3px 16px 6px; border-radius: 0 0 16px 16px; background: var(--ink); color: #fff; animation: bid-tab .4s var(--pop) both; transform-origin: top; }
+.bid-clue b { font: 400 21px/1 var(--display); color: var(--yellow); flex: none; }
+.bid-clue span { font-size: 14px; font-weight: 500; line-height: 1.15; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes bid-tab { from { transform: scaleY(0); } }
+
+.bid-ladder { flex: none; position: relative; z-index: 1; width: 100%; padding: 8px 12px; display: grid; gap: 5px; justify-items: center; background: var(--ink); transition: box-shadow .25s; }
+.bid-ladder.to0 { box-shadow: 0 5px 0 var(--yellow); }
+.bid-ladder.to1 { box-shadow: 0 -5px 0 var(--yellow); }
+.bid-rung { width: var(--w, 100%); height: var(--rung); border-radius: 13px; display: flex; overflow: hidden; background: #fff; color: var(--ink); transition: background .18s, color .18s, transform .12s; }
+/* an end is the button of the player it faces: the near player's on the left, the far player's turned round on the right */
+.bid-end { flex: 1; min-width: 0; height: 100%; padding: 0 13px; display: flex; align-items: center; justify-content: flex-start; gap: 5px; color: inherit; transition: opacity .18s, background .18s; }
+.bid-end b, .bid-end small { align-self: center; }
+.bid-rung.is-open .bid-end:disabled { opacity: .28; }          /* not this player's turn */
+.bid-rung.is-open .bid-end:active:not(:disabled) { background: var(--yellow); }
+.bid-end b { font: 400 23px/1 var(--display); }
+.bid-end small { font-size: 14px; font-weight: 700; }
+.bid-rung.is-open:has(.bid-end:active:not(:disabled)) { transform: scale(.96); }
+.bid-rung.is-wait { background: #3b342e; color: #a69d95; }
+.bid-rung.is-gone { background: #26211d; color: #6f675f; }
+.bid-rung.is-gone b { text-decoration: line-through; text-decoration-thickness: 2px; }
+.bid-rung.is-bid { animation: bid-land .35s var(--pop), bid-throb var(--beat, 1s) .35s ease-in-out infinite; }
+.bid-rung.is-bid.p0 { background: var(--tomato); color: var(--ink); }
+.bid-rung.is-bid.p1 { background: var(--cobalt); color: #fff; }
+.bid-rung.is-bid small { background: var(--yellow); color: var(--ink); border-radius: 6px; padding: 1px 5px; }
+@keyframes bid-land { from { transform: scale(1.05, 1.4); } }   /* tall, not wide: the top rung is as wide as the screen allows */
+@keyframes bid-throb { 50% { transform: scale(1.035); } }
+.bid-ladder .menu { position: absolute; left: 10px; bottom: 8px; }
+.bid-count { position: absolute; right: 10px; bottom: 8px; background: #3b342e; padding: 6px; }
+
+/* what each player may do */
+.bid-mine { font: 400 clamp(46px, 9dvh, 72px)/.95 var(--display); letter-spacing: -.02em; animation: shout .4s var(--pop); }
+.bid-prove { width: min(100%, 290px); border-radius: 18px; padding-bottom: 7px; }
+.bid-prove > span { min-height: 62px; padding: 8px 16px 10px; border-radius: 18px; background: var(--yellow); color: var(--ink); display: grid; align-content: center; justify-items: center; gap: 1px; box-shadow: 0 5px 0 var(--ink); animation: shout .4s var(--pop), invite .9s .4s ease-in-out infinite; }
+.bid-prove b { font: 400 27px/1.05 var(--display); }
+.bid-half .bid-prove small { font-size: 14px; font-weight: 700; }
+.bid-prove:active > span { translate: 0 4px; box-shadow: 0 1px 0 var(--ink); }
+.bid-pass { min-width: 104px; margin-top: 4px; border-radius: 22px; }
+.bid-race { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; background: #14110f38; overflow: hidden; }
+.bid-race::after { content: ''; position: absolute; inset: 0; border-radius: 0 4px 4px 0; background: var(--ink); transform: scaleX(var(--at, 0)); transform-origin: left; transition: transform .6s var(--pop); }
+.p1 .bid-race { background: #ffffff40; } .p1 .bid-race::after { background: #fff; }
+
+/* the dare is on: the record plays exactly that long */
+.bid-half-listen .mid small { font-size: 15px; font-weight: 500; }
+.bid-have { margin-top: 6px; min-width: 150px; border-radius: 24px; background: var(--yellow); color: var(--ink); animation: stamp .35s var(--pop); }
+.bid-rungchip { animation: bid-land .4s var(--pop); }
+.bid-rungchip.p0 { background: var(--tomato); color: var(--ink); } .bid-rungchip.p1 { background: var(--cobalt); color: #fff; }
+.deck .bid-rungchip { box-shadow: 0 0 0 3px var(--ink); min-width: 56px; }
+
+/* typing */
+
+/* the answer */
+.bid-line { display: grid; gap: 1px; padding: 9px 12px; border-radius: 12px; background: var(--mist); }
+.bid-line b { font: 400 17px/1.2 var(--display); overflow-wrap: anywhere; }
+.bid-line span { font-size: 14px; color: var(--soft); overflow-wrap: anywhere; }
+.bid-line.hit { background: var(--yellow); } .bid-line.hit span { color: var(--ink); }
+.bid-line q { font-weight: 500; color: var(--ink); }
+.bid-score { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bid-score > div { position: relative; border-radius: 14px; padding: 8px 12px; min-width: 0; display: flex; align-items: baseline; gap: 6px; }
+.bid-score .nick { flex: 1; min-width: 0; font-weight: 700; font-size: 15px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bid-score b { font: 400 27px/1 var(--display); }
+.bid-score small { font-size: 13px; font-weight: 500; }
+.bid-score i { position: absolute; right: 8px; top: -11px; font: 400 15px/1 var(--display); background: var(--yellow); color: var(--ink); padding: 4px 7px; border-radius: 8px; box-shadow: 0 0 0 2px var(--ink); animation: land .5s .7s var(--pop) both; }
+.bid-score .is-up b { animation: shout .5s .7s var(--pop) both; }
+.bid-reveal .sheet { gap: 11px; }
+.bid-reveal .trouble { margin-top: 2px; }
+
+/* the end */
+.bid-best { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--mist); font-weight: 500; }
+.bid-best b { flex: none; font: 400 24px/1 var(--display); background: var(--yellow); padding: 7px 9px; border-radius: 10px; }
+
+@media (max-height: 700px) {
+  .bid-half .ready { font-size: 21px; }
+  .bid-half .mid small { font-size: 14px; }
+  .bid-prove > span { min-height: 56px; } .bid-prove b { font-size: 24px; }
+  .bid-ladder { padding: 6px 12px; gap: 4px; }
+  .bid-ladder .menu, .bid-count { bottom: 6px; }
+  .bid-clue { min-height: 28px; padding-bottom: 4px; } .bid-clue b { font-size: 19px; }
+  .bid-pass { margin-top: 0; } .bid-half .mid { gap: 4px; }
+}

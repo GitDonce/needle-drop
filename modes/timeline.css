@@ -1,0 +1,102 @@
+/* Timeline. Every class starts with "timeline" so that nothing leaks into the other games. */
+
+/* the phone is turned to whoever plays: the seat is the whole screen, upside down for the far player */
+.timeline-table, .timeline-reveal { background: var(--ink); }
+.timeline-table.p0 { background: var(--tomato); } .timeline-table.p1 { background: var(--cobalt); }
+.timeline-seat { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.timeline-table .timeline-seat { justify-content: space-between; padding-bottom: calc(14px + var(--bottom)); animation: timeline-turn .45s cubic-bezier(.2, .9, .3, 1) both; }
+.timeline-table .timeline-seat.far { padding-bottom: calc(14px + var(--top)); }
+@keyframes timeline-turn { from { opacity: 0; scale: .9; } }
+
+/* the other player's row, at their own edge and readable from their side */
+.timeline-rival { padding: 7px 12px calc(7px + var(--top)); flex: none; }
+.far > .timeline-rival { padding-bottom: calc(7px + var(--bottom)); }
+.timeline-turned { rotate: 180deg; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 10px; min-height: 44px; }
+.timeline-turned .nick { font-weight: 700; font-size: 15px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; grid-column: 1; }
+.timeline-turned > b { grid-column: 2; grid-row: 1 / 3; font: 400 26px/1 var(--display); display: flex; align-items: baseline; gap: 4px; }
+.timeline-turned > b small { font: 500 12px/1 var(--body); }
+.timeline-chips { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
+.timeline-chips i { font: 700 11px/1 var(--body); font-style: normal; padding: 4px; border-radius: 5px; background: #fff; color: var(--ink); }
+.timeline-chips i.timeline-fresh { background: var(--yellow); }
+
+/* record, menu and how many cards */
+.timeline-deck { --trec: min(42vw, 24dvh, 190px); display: grid; grid-template-columns: 1fr var(--trec) 1fr; align-items: center; justify-items: center; padding: 0 12px; flex: none; }
+.timeline-deck .record { width: var(--trec); }
+.timeline-deck .menu { justify-self: start; } .timeline-deck .count { justify-self: end; }
+.timeline-say { text-align: center; padding: 0 14px; min-height: 52px; display: grid; align-content: center; gap: 3px; flex: none; }
+.timeline-say h1 { font-size: 23px; } .timeline-say h1.long { font-size: 18px; }
+.timeline-say p { font-size: 15px; font-weight: 500; }
+
+/* the row of year cards. --n cards, each --p wide; a gap to tap sits on every border between them */
+.timeline-board { --w: min(100vw, 480px); --max: clamp(64px, 11dvh, 90px); --p: min(var(--max), calc(var(--w) / (var(--n) + 1))); --x0: calc(50% - var(--n) * var(--p) / 2);
+  --h: calc(var(--p) * .8 + 22px); position: relative; width: 100%; flex: none; }
+.timeline-pick { padding-top: 70px; }
+.timeline-row { position: relative; height: var(--h); }
+.timeline-slot { position: absolute; top: 0; bottom: 0; left: calc(var(--x0) + var(--i) * var(--p)); width: var(--p); padding: 0 2px; transition: transform .22s var(--pop); }
+.timeline-left { transform: translateX(-7px); } .timeline-right { transform: translateX(7px); }
+.timeline-card { width: 100%; height: 100%; display: grid; align-content: center; justify-items: center; gap: 1px; background: #fff; color: var(--ink); border-radius: 9px; box-shadow: 0 3px 0 var(--ink); line-height: 1; }
+.timeline-card small { font-size: clamp(11px, calc(var(--p) * .22), 14px); font-weight: 700; opacity: .7; }
+.timeline-card b { font: 400 calc(var(--p) * .42)/1 var(--display); }
+.timeline-card.timeline-fresh { background: var(--yellow); animation: timeline-land .5s 1s var(--pop) both; }
+@keyframes timeline-land { from { transform: translateY(-46px) rotate(-10deg) scale(1.25); opacity: 0; } }
+
+.timeline-gap { position: absolute; top: -70px; bottom: -42px; left: calc(var(--x0) + (var(--i) - .5) * var(--p)); width: var(--p); z-index: 1; }
+.timeline-gap:first-of-type { left: 0; width: calc(var(--x0) + var(--p) / 2); }
+.timeline-gap:last-of-type { left: auto; right: 0; width: calc(var(--x0) + var(--p) / 2); }
+.timeline-gap i { position: absolute; left: calc(50% - 7px); bottom: 22.5px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px var(--ink); transition: transform .2s var(--pop), background .2s; }
+.timeline-gap:first-of-type i { left: auto; right: calc(var(--p) / 2 - 7px); }
+.timeline-gap:last-of-type i { left: calc(var(--p) / 2 - 7px); }
+.timeline-gap:not(:disabled):not(.timeline-on) i { animation: timeline-pip 1.2s ease-in-out infinite; }
+.timeline-gap:disabled i { opacity: .35; }
+.timeline-gap.timeline-on i { background: var(--yellow); transform: scale(1.35); }
+.timeline-gap:active:not(:disabled) i { transform: scale(1.7); }
+@keyframes timeline-pip { 50% { transform: scale(1.3); } }
+
+/* the song's own card hovers over the row, and drops its needle into the chosen gap */
+.timeline-new { position: absolute; top: 2px; left: calc(50% - 26px); width: 52px; height: 60px; display: grid; place-items: center; background: var(--yellow); color: var(--ink);
+  border-radius: 9px; box-shadow: inset 0 0 0 3px var(--ink), 0 4px 0 var(--ink); rotate: -6deg; transition: left .28s var(--pop), rotate .28s, opacity .2s; opacity: .45; }
+.timeline-new b { font: 400 30px/1 var(--display); }
+.timeline-new.timeline-live { opacity: 1; animation: timeline-hover 1.4s ease-in-out infinite; }
+.timeline-chosen .timeline-new { left: clamp(6px, calc(var(--x0) + var(--g) * var(--p) - 26px), calc(100% - 58px)); rotate: 0deg; animation: none; }
+@keyframes timeline-hover { 50% { transform: translateY(-5px); } }
+.timeline-needle { position: absolute; top: 60px; left: calc(var(--x0) + var(--g, 0) * var(--p) - 4px); width: 8px; height: calc(var(--h) + 12px); border-radius: 0 0 4px 4px; background: var(--yellow);
+  box-shadow: 0 0 0 3px var(--ink); transform-origin: top; transform: scaleY(0); opacity: 0; transition: transform .2s .08s var(--pop), left .28s var(--pop); }
+.timeline-chosen .timeline-needle { transform: none; opacity: 1; }
+.timeline-axis { position: relative; height: 42px; display: flex; justify-content: space-between; align-items: end; padding: 0 14px; font-size: 13px; font-weight: 500; line-height: 1; }
+.timeline-axis i { position: absolute; left: 14px; right: 14px; top: 11px; height: 3px; border-radius: 2px; background: currentColor; opacity: .45; }
+.timeline-got .timeline-axis { display: none; }
+
+.timeline-foot { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 0 var(--right) 0 var(--left); flex: none; }
+.timeline-no { min-height: 58px; padding: 0 20px; border-radius: 16px; background: #fff; color: var(--ink); }
+.timeline-lock:not(:disabled) { background: var(--yellow); color: var(--ink); box-shadow: inset 0 0 0 3px var(--ink), 0 4px 0 var(--ink); animation: stamp .3s var(--pop); }
+.timeline-foot .btn:disabled { background: #ffffff38; color: inherit; opacity: .75; }
+.timeline-seat .trouble { bottom: calc(12px + var(--bottom)); }
+/* once the song was heard the row and the buttons are in use: the box moves up over the record, which it replaces */
+.timeline-seat.timeline-open .trouble { bottom: auto; top: calc(66px + var(--top)); }
+.timeline-seat.timeline-open.far .trouble { top: calc(66px + var(--bottom)); }
+
+/* the answer: who gets the card, and the row it went into */
+.timeline-reveal .sleeve-wrap { flex: 1 1 0; min-height: 0; position: relative; }
+.timeline-reveal .sleeve-wrap .menu { position: absolute; left: 12px; top: calc(12px + var(--top)); z-index: 1; }
+.timeline-reveal .sheet { flex: none; padding-top: 14px; padding-bottom: 10px; gap: 10px; }
+.timeline-reveal .bar { position: static; flex: none; }
+.timeline-got { border-radius: 14px; padding: 9px 0 13px; display: grid; gap: 8px; }
+.timeline-got.timeline-none { background: var(--mist); padding: 12px 0; gap: 4px; }
+.timeline-got .timeline-board { --w: calc(min(100vw, 480px) - 32px); --max: 50px; }
+.timeline-verdict { font: 400 18px/1.1 var(--display); text-align: center; padding: 0 10px; }
+.timeline-lost { text-align: center; font-size: 15px; padding: 0 10px; }
+.timeline-lost b { font-weight: 700; }
+.timeline-score { display: flex; align-items: center; gap: 4px; }
+.timeline-score i { font: 400 18px/34px var(--display); min-width: 38px; text-align: center; border-radius: 9px; }
+.timeline-score small { font-size: 13px; color: var(--soft); margin-left: 2px; }
+
+/* the end: both rows */
+.timeline-final { display: grid; gap: 6px; }
+.timeline-strip { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; }
+.timeline-strip .nick { font-weight: 700; flex: none; max-width: 34%; }
+
+@media (max-height: 600px) {
+  .timeline-say { min-height: 30px; } .timeline-say p { display: none; }
+  .timeline-pick { padding-top: 62px; } .timeline-new { height: 52px; } .timeline-needle { top: 52px; height: calc(var(--h) + 12px); }
+  .timeline-gap { top: -62px; }
+}

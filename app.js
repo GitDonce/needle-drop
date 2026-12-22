@@ -1,12 +1,14 @@
-import { newGame, apply, viewFor, setYear, LADDERS } from './engine.js?v=202612222016-58420b';
-import { SONGS, GENRES, ANIME, pickHits, pickYears, pickGenres, pickAnime, mixPools, songKey } from './songs.js?v=202612222016-58420b';
-import { norm, secondNames } from './match.js?v=202612222016-58420b';
-import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from './answers.js?v=202612222016-58420b';
-import * as spotify from './spotify.js?v=202612222016-58420b';
-import * as sound from './sound.js?v=202612222016-58420b';
-import { Room } from './net.js?v=202612222016-58420b';
-import { DirectRoom } from './direct.js?v=202612222016-58420b';
-import { findChorus, guessChorus, randomSpot } from './chorus.js?v=202612222016-58420b';
+import { newGame, apply, viewFor, setYear, LADDERS } from './engine.js?v=202612222043-d84e72';
+import { SONGS, GENRES, ANIME, pickHits, pickYears, pickGenres, pickAnime, mixPools, songKey } from './songs.js?v=202612222043-d84e72';
+import { norm, secondNames, showTitle } from './match.js?v=202612222043-d84e72';
+import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from './answers.js?v=202612222043-d84e72';
+import * as spotify from './spotify.js?v=202612222043-d84e72';
+import * as sound from './sound.js?v=202612222043-d84e72';
+import { Room } from './net.js?v=202612222043-d84e72';
+import { DirectRoom } from './direct.js?v=202612222043-d84e72';
+import { findChorus, guessChorus, randomSpot } from './chorus.js?v=202612222043-d84e72';
+import { html, yes } from './html.js?v=202612222043-d84e72';
+import { GAMES, gameById, NEEDED } from './modes/index.js?v=202612222043-d84e72';
 
 const $ = s => document.querySelector(s);
 const NOW = new Date().getFullYear();
@@ -21,14 +23,6 @@ const store = area => ({
   set(k, v) { try { v == null ? window[area].removeItem('nd-' + k) : window[area].setItem('nd-' + k, JSON.stringify(v)); } catch { /* not kept */ } },
 });
 const tab = store('sessionStorage'), device = store('localStorage');
-
-/* ---------- templates: everything is escaped unless it came from html`` ---------- */
-
-class Markup { constructor(s) { this.s = s; } }
-const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const text = v => v instanceof Markup ? v.s : Array.isArray(v) ? v.map(text).join('') : v == null || v === false || v === true ? '' : escape(v);
-const yes = x => String(!!x);
-const html = (parts, ...values) => new Markup(parts.reduce((out, part, i) => out + text(values[i - 1]) + part));
 
 // Updates the page in place, so inputs keep their text and focus, and animations keep running.
 const sig = n => n.nodeType === 1 ? `${n.nodeName}|${n.dataset.key ?? ''}|${n.classList[0] ?? ''}` : String(n.nodeType);
@@ -56,7 +50,8 @@ function morphKids(el, next) {
 
 const blankDraft = () => ({
   mode: 'shared', names: [device.get('name') ?? '', ''], pool: 'demo', from: 1950, to: 2020,
-  mine: null, rounds: 10, ladder: 'normal', second: null, start: device.get('start') === 'random' ? 'random' : 'beginning', genres: device.get('genres') ?? ['rock', 'pop'],
+  mine: null, rounds: 10, ladder: 'normal', second: null, genres: device.get('genres') ?? ['rock', 'pop'],
+  game: device.get('game') ?? (device.get('start') === 'random' ? 'random' : 'classic'), opts: device.get('opts') ?? {},
 });
 const app = {
   screen: 'home', preview: false, static: false, clientId: '', broker: null, joinOrigin: null, error: '', busy: '', menu: false,
@@ -64,6 +59,7 @@ const app = {
   draft: blankDraft(),
   role: null,            // 'shared' | 'host' | 'guest'
   S: null, v: null,      // the real state (never on a guest) and what this screen may show
+  G: null,               // a game other than Classic: { id, S, local, reserve, dry }
   room: null, seat: null, peer: { on: false, name: '' }, link: 'ok',
   guestPool: null, lobby: null, guest: { sound: 'host', pool: '' },
   output: device.get('output') ?? { type: 'browser' },
@@ -83,7 +79,7 @@ const say = message => { $('#live').textContent = message; };
 
 const snapshot = () => ({
   screen: app.screen, role: app.role, draft: app.draft, S: app.S, seat: app.seat, name: app.name,
-  peerName: app.peer.name, guestPool: app.guestPool, guest: app.guest, deadline: ui.deadline,
+  peerName: app.peer.name, guestPool: app.guestPool, guest: app.guest, deadline: ui.deadline, G: app.G,
 });
 const save = () => tab.set('session', ['home', 'join'].includes(app.screen) ? null : snapshot());
 
@@ -125,7 +121,7 @@ async function warmSpotify() {
 async function playClip(clip, secs, { from = 0, base = clip.at ?? 0, open = false, onstart, onend } = {}) {
   markHeard(); clearTimeout(autoTimer); ui.soon = false;
   const id = ++audio.id;
-  Object.assign(audio, { starting: true, on: false, error: '', secs, from, open, round: app.v.phase === 'listen' ? app.v.round : -1 });
+  Object.assign(audio, { starting: true, on: false, error: '', secs, from, open, round: app.v?.phase === 'listen' ? app.v.round : -1 });
   try {
     const player = playerFor(clip.kind);
     if (audio.player && audio.player !== player) audio.player.stop()?.catch?.(() => {});
@@ -189,6 +185,7 @@ function tick() {
     $('#arc')?.setAttribute('stroke-dasharray', `${now.part * 100} 200`);
     const count = $('#left');
     if (count) count.textContent = now.left;
+    if (app.screen === 'play') for (const el of document.querySelectorAll('[data-part]')) el.style.setProperty('--part', now.part.toFixed(4));
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -287,7 +284,10 @@ function chorusSoon(ms) {
   }, ms);
 }
 function playChorus() {
-  const { clip } = app.S?.tracks[app.v.round] ?? app.v, known = clip.kind === 'demo' ? 0 : clip.chorus ?? guessChorus(clip.length);
+  chorusOf((app.S?.tracks[app.v.round] ?? app.v).clip);
+}
+function chorusOf(clip) {
+  const known = clip.kind === 'demo' ? 0 : clip.chorus ?? guessChorus(clip.length);
   const rest = clip.length ? Math.max(20, clip.length - known - 2) : 90;
   playClip(clip, Math.min(rest, 300), { base: known });
 }
@@ -298,7 +298,7 @@ async function knowChorus(S) {
     t.chorusAsked = true;
     const at = await findChorus(t);
     if (at !== null) t.clip.chorus = at;
-    if (app.S === S) save();
+    if (app.S === S || app.G?.S === S) save();
   }
 }
 
@@ -310,7 +310,7 @@ function stopVoice() {
   Object.assign(voice, { state: 'off', text: '', stop: null, asking: 0 });
 }
 // True while this phone is typing or saying an answer.
-const answering = () => { const v = app.v; return app.screen === 'game' && (v?.phase === 'answer' || (v?.mode === 'duel' && v.phase === 'listen' && !v.r.done[me()])); };
+const answering = () => { const v = app.v; if (app.G) return !!$('#g-any'); return app.screen === 'game' && (v?.phase === 'answer' || (v?.mode === 'duel' && v.phase === 'listen' && !v.r.done[me()])); };
 const inputs = () => partsOf(app.v).map(part => [part, $(`#g-${part}`)]).filter(([, el]) => el);
 const emptyParts = () => inputs().filter(([, el]) => !el.value.trim()).map(([part]) => part);
 
@@ -330,7 +330,8 @@ function startVoice() {
   });
 }
 function fillFrom(ways) {
-  const t = app.S?.tracks[app.S.round], open = emptyParts(), got = understand(ways, catalogue(), t && { ...t, artists: secondNames(t) }, open);
+  const S = app.G?.S ?? app.S, t = S?.tracks[S.round], open = emptyParts(), got = understand(ways, catalogue(), t && { ...t, artists: secondNames(t) }, app.G ? ['title', 'artist'] : open);
+  if (got && app.G) got.any = got.title || got.artist;
   for (const part of open) if (got?.[part]) $(`#g-${part}`).value = got[part];
   return got;
 }
@@ -355,10 +356,11 @@ function lockSoon() {
 }
 
 let animeShelf = null, shelf = { S: null, list: null };
+const withAny = list => ({ ...list, any: [...list.title, ...list.artist] });
 function catalogue() {
-  if (app.v?.anime) return animeShelf ??= { title: makeCatalogue(ANIME).title, artist: ANIME.reduce((list, { anime }) => list.some(x => x.show === anime[0]) ? list : [...list, { show: anime[0], forms: [...new Set(anime.map(norm))] }], []) };
-  const S = app.S ?? app.names;
-  if (!shelf.list || shelf.S !== S) shelf = { S, list: makeCatalogue([...SONGS, ...GENRES.flatMap(g => g.songs), ...spotify.knownSongs(), ...(app.S?.tracks ?? app.names ?? [])]) };
+  if (app.G ? themed() : app.v?.anime) return animeShelf ??= withAny({ title: makeCatalogue(ANIME).title, artist: ANIME.reduce((list, { anime }) => list.some(x => x.show === anime[0]) ? list : [...list, { show: anime[0], forms: [...new Set(anime.map(norm))] }], []) });
+  const S = app.G?.S ?? app.S ?? app.names;
+  if (!shelf.list || shelf.S !== S) shelf = { S, list: withAny(makeCatalogue([...SONGS, ...GENRES.flatMap(g => g.songs), ...spotify.knownSongs(), ...(S?.tracks ?? app.names ?? [])])) };
   return shelf.list;
 }
 function edit(change) {
@@ -387,7 +389,8 @@ function settle(ms) {
 }
 
 // For an anime song the second answer is the show, and it is asked first.
-const partsOf = v => v?.anime ? ['artist', 'title'] : ['title', 'artist'];
+// A game in modes/ asks for one thing: the title or the artist, whichever they know.
+const partsOf = v => app.G ? ['any'] : v?.anime ? ['artist', 'title'] : ['title', 'artist'];
 const partName = part => part === 'title' ? 'Title' : app.v?.anime ? 'Anime' : 'Artist';
 function celebrate(v, old) {
   const { type, p, hits, pts } = v.last, mine = me() === null || p === me(), name = v.names[p];
@@ -426,11 +429,11 @@ function celebrate(v, old) {
 const winner = v => v.scores[0] === v.scores[1] ? -1 : v.scores[0] > v.scores[1] ? 0 : 1;
 
 let flashTimer = 0;
-function flash(p, kind, big, small, ms = 1250) {
+function flash(p, kind, big, small, ms = 1250, far = me() === null && p === 1) {
   const el = $('#flash');
   settle(ms - 200);                                          // nobody can aim at a button under it
   clearTimeout(flashTimer);
-  el.innerHTML = html`<div class="flash p${p} ${kind} ${me() === null && p === 1 ? 'far' : ''}"><b>${big}</b>${small && html`<span>${small}</span>`}</div>`.s;
+  el.innerHTML = html`<div class="flash p${p} ${kind} ${far ? 'far' : ''}"><b>${big}</b>${small && html`<span>${small}</span>`}</div>`.s;
   if (kind === 'hit') setTimeout(() => confetti(el.querySelector('b'), p ? '#ff5a3c' : '#1f3fd6'), 120);
   flashTimer = setTimeout(() => { el.innerHTML = ''; }, ms);
 }
@@ -457,6 +460,7 @@ const ANSWER_MS = 13_000;
 const secondsLeft = () => clamp(Math.ceil(((ui.deadline?.at ?? 0) - Date.now()) / 1000), 0, ANSWER_MS / 1000);
 
 function submitGuess() {
+  if (app.G) return $('form[data-typing]')?.requestSubmit();
   const v = app.v, p = v.phase === 'answer' ? v.r.turn : me();
   act(p, { type: 'guess', title: $('#g-title')?.value ?? '', artist: $('#g-artist')?.value ?? '' });
 }
@@ -468,14 +472,18 @@ const usedSongs = () => new Set(device.get('used') ?? []);
 const remember = tracks => { const now = tracks.map(songKey); device.set('used', [...[...usedSongs()].filter(k => !now.includes(k)), ...now].slice(-150)); };
 const SPARE = 8;
 
-async function findSongs(d) {
-  const n = songCount(d), used = usedSongs();
+// `has` is only given by the other games: the songs of the running game, which must not come again.
+// `spread` is for the games about years: Big hits then come evenly from all decades instead of mostly from the last few years.
+async function findSongs(d, n = songCount(d), has = null, spread = false) {
+  const used = usedSongs();
   if (d.pool === 'demo') return shuffle(sound.demoTracks()).slice(0, n);
-  if (d.pool === 'hits') return spotify.resolveSongs(pickHits(n + SPARE, used), n);
-  if (d.pool === 'anime') return spotify.resolveSongs(pickAnime(n + SPARE, used), n);
-  if (d.pool === 'genre') return spotify.resolveSongs(pickGenres(n + SPARE, d.genres, used), n);
-  if (d.pool === 'years') return spotify.resolveSongs(pickYears(n + SPARE, d.from, Math.min(d.to + 9, NOW), used), n);
-  if (d.pool === 'mine') return spotify.loadTracks({ type: d.mine.type, id: d.mine.id }, n);
+  // Every pool that is a list in the game: it can go on for as long as the game lasts.
+  const list = { hits: k => pickHits(k, used, spread), years: k => pickYears(k, d.from, Math.min(d.to + 9, NOW), used), anime: k => pickAnime(k, used), genre: k => pickGenres(k, d.genres, used) }[d.pool];
+  if (list) {
+    const fresh = has ? list(Infinity).filter(s => !has.has(songKey(s))).slice(0, n + SPARE) : list(n + SPARE);
+    return fresh.length || !has ? spotify.resolveSongs(fresh, n) : [];
+  }
+    if (d.pool === 'mine') return spotify.loadTracks({ type: d.mine.type, id: d.mine.id }, n);
   const theirs = (d.mode === 'duel' ? app.guestPool : d.second) ?? [];
   const names = (d.mode === 'duel' ? [app.name, app.peer.name] : d.names).map((name, i) => cleanName(name, `Player ${i + 1}`));
   const mine = await spotify.myTopTracks().catch(e => { if (e.empty && theirs.length) return []; throw e; });
@@ -494,6 +502,7 @@ const sameList = (a, b) => {
 
 let search = 0;
 async function startGame() {
+  if (!gameById(gameOf(app.draft)).classic) return startMode();
   const d = app.draft, id = ++search;
   if (d.pool === 'demo') warmUp('demo'); else warmSpotify();
   app.notice = ''; app.error = ''; app.busy = d.pool === 'demo' ? 'Cueing the tunes' : 'Finding songs'; render();
@@ -505,7 +514,8 @@ async function startGame() {
       ? twoNames(cleanName(app.name, 'Player 1'), cleanName(app.peer.name, 'Player 2'))
       : twoNames(cleanName(d.names[0], 'Player 1'), cleanName(d.names[1], 'Player 2'));
     app.role = d.mode === 'duel' ? 'host' : 'shared';
-    if (d.start === 'random') for (const t of tracks) t.clip = { ...t.clip, at: randomSpot(t.clip.length) };
+    if (gameOf(d) === 'random') for (const t of tracks) t.clip = { ...t.clip, at: randomSpot(t.clip.length) };
+    endPlay(); app.G = null;
     app.S = newGame({ mode: d.mode, names, tracks, ladder: d.ladder });
     if (d.pool !== 'demo') remember(tracks);
     app.busy = ''; app.v = null; ui.dial = null;
@@ -533,7 +543,7 @@ async function improveYears(S) {
 
 let lock = null;
 async function keepAwake() { try { if (!lock || lock.released) lock = await navigator.wakeLock.request('screen'); } catch { /* optional */ } }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && app.screen === 'game') keepAwake(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ['game', 'play'].includes(app.screen)) keepAwake(); });
 
 /* ---------- two phones ---------- */
 
@@ -664,11 +674,11 @@ async function addMySongs() {
 }
 
 function leave(quiet = false) {
-  stopClip(); search++;
+  stopClip(); search++; endPlay();
   if (!quiet) app.room?.send({ t: 'bye' });
   app.room?.leave();
   if (app.role === 'guest') device.set('seat', null);
-  Object.assign(app, { room: null, seat: null, role: null, S: null, v: null, busy: '', link: 'ok', lobby: null, guestPool: null, code: '',
+  Object.assign(app, { room: null, seat: null, role: null, S: null, v: null, G: null, busy: '', link: 'ok', lobby: null, guestPool: null, code: '',
     peer: { on: false, name: '' }, guest: { sound: 'host', pool: '' } });
   ui.dial = null; ui.deadline = null; ui.seen = 0; audio.remote = null;
   if (location.search) try { history.replaceState(null, '', location.pathname); } catch { /* sandboxed */ }
@@ -695,8 +705,10 @@ function restore(s) {
   if (app.S) {
     ui.seen = app.S.seq;
     app.screen = 'game'; show(viewFor(app.S, me()), true); improveYears(app.S);
-  }
-  if (app.S ? app.S.tracks[0].clip.kind === 'spotify' : app.role === 'guest' && app.guest.sound === 'own') {
+  } else if (s.G?.S && gameById(s.G.id)?.id !== 'classic' && gameById(s.G.id)) {
+    app.G = s.G; app.role = 'shared'; app.screen = 'play'; resumePlay();
+  } else if (app.screen === 'play') app.screen = 'setup';
+  if (app.S || app.G ? (app.S ?? app.G.S).tracks?.[0]?.clip.kind === 'spotify' : app.role === 'guest' && app.guest.sound === 'own') {
     warmSpotify();
     if (app.role !== 'guest') { audio.player = playerFor('spotify'); audio.player.stop()?.catch?.(() => {}); }   // a clip may still run in the Spotify app
   }
@@ -838,9 +850,12 @@ const screens = {
           ${field('code', 'Have a code?', html`type="text" placeholder="ABCD" value="${app.code}" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" data-bind="code"`)}
           <button class="btn">Join</button></form>`}
       <details class="how"><summary>How to play</summary>
-        <p>A song plays for a few seconds. Name the title or the artist. If nobody gets it, the song plays on after three seconds, for fewer points. You have 13 seconds to answer. Buzzed too early? Cancel, and the song plays on. If you both press Pass, you go straight to the year.</p>
+        <p><b>Classic.</b> A song plays for a few seconds. Name the title or the artist. If nobody gets it, the song plays on after three seconds, for fewer points. You have 13 seconds to answer. Buzzed too early? Cancel, and the song plays on. If you both press Pass, you go straight to the year.</p>
         <p>After you buzz, say the answer out loud. Or type a few letters and tap the right one.</p>
-        <p>Then both of you guess the year. Close counts, and so do typos. The chorus plays until the next song.</p></details>
+        <p>Then both of you guess the year. Close counts, and so do typos. The chorus plays until the next song.</p>
+        <p><b>Random spot.</b> The same, but the song starts somewhere in the middle.</p>
+        <p>On one phone there are more games under "Which game?".</p>
+        ${GAMES.filter(g => g.how).map(g => html`<p><b>${g.name}.</b> ${g.how}</p>`)}</details>
       ${pageVersion !== 'dev' && html`<p class="hint center">Version ${pageVersion.replace(/^\d{4}(\d\d)(\d\d)(\d\d)(\d\d)-.*$/, (all, m, d, h, min) => `${Number(d)}.${Number(m)}. ${h}:${min} UTC`)}</p>`}
     </div></main>`,
 
@@ -854,6 +869,7 @@ const screens = {
       <button type="button" class="btn plain" data-act="home">Start my own game</button></form></main>`,
 
   setup: setupScreen,
+  play: playScreen,
   lobby: lobbyScreen,
   guest: guestScreen,
   game: () => {
@@ -942,19 +958,24 @@ function poolPanel(d) {
 }
 
 function setupScreen() {
-  const d = app.draft, duel = d.mode === 'duel', why = whyNot(d), sign = nextSignIn(d), counts = roundChoices(d), rounds = songCount(d);
+  const d = app.draft, duel = d.mode === 'duel', why = whyNot(d), sign = nextSignIn(d), counts = roundChoices(d), rounds = songCount(d), game = gameOf(d);
   return html`<main class="setup">
     ${poster(html`<button class="round-btn" data-act="home" aria-label="Back">${icon.back}</button><h1>${duel ? 'Two phones' : 'One phone'}</h1><div class="record show">${disc({})}</div>`, 'slim')}
     <div class="sheet">
       ${duel ? nameField(app.name) : html`<div class="pair" data-key="pair">
         ${[['Player 1, near side', 'name0'], ['Player 2, far side', 'name1']].map(([label, bind], p) => html`<div class="tint p${p}">${field(bind, label, html`type="text" value="${d.names[p]}" placeholder="Name" maxlength="14" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" data-bind="${bind}"`)}</div>`)}</div>`}
-      <section data-key="begin"><h2>Which game?</h2><div class="seg">${[['beginning', 'Classic', 'From the first second'], ['random', 'Random spot', 'Starts mid-song']].map(([id, name, note]) => html`<button type="button" data-act="begin" data-id="${id}" aria-pressed="${yes((d.start ?? 'beginning') === id)}"><b>${name}</b><small>${note}</small></button>`)}</div></section>
+      <section data-key="game"><h2>Which game?</h2>
+        <div class="games">${GAMES.filter(g => !duel || g.classic).map(g => html`<button type="button" class="game" data-key="${g.id}" data-act="game" data-id="${g.id}" aria-pressed="${yes(game === g.id)}">${g.art}<b>${g.name}</b><small>${g.line}</small></button>`)}</div>
+        ${gameById(game).how && html`<p class="hint rules" data-key="rules-${game}">${gameById(game).how}</p>`}</section>
       <section data-key="songs"><h2>Which songs?</h2>
         <div class="cards">${pools.filter(([id]) => !app.preview || id === 'demo').map(([id, name, note]) => html`<button type="button" class="card ${id}" data-act="pool" data-id="${id}" aria-pressed="${yes(d.pool === id)}">${art[id]}<b>${name}</b><small>${note}</small></button>`)}</div>
         ${poolPanel(d)}</section>
-      <section data-key="rounds"><h2>How many?</h2><div class="seg">${counts.map(n => html`<button type="button" data-act="rounds" data-n="${n}" aria-pressed="${yes(rounds === n)}"><b>${n}</b><small>songs</small></button>`)}</div></section>
+      ${!gameById(game).classic && (ready[game]?.options ?? []).map(o => html`<section data-key="opt-${o.key}"><h2>${o.title}</h2>
+        <div class="seg">${o.choices.map(c => html`<button type="button" data-act="opt" data-opt="${o.key}" data-value="${c.value}" aria-pressed="${yes(optionsFor(ready[game], d)[o.key] === c.value)}"><b>${c.label ?? c.value}</b>${c.small && html`<small>${c.small}</small>`}</button>`)}</div>
+        ${o.hint && html`<p class="hint">${o.hint}</p>`}</section>`)}
+      ${gameById(game).classic && html`<section data-key="rounds"><h2>How many?</h2><div class="seg">${counts.map(n => html`<button type="button" data-act="rounds" data-n="${n}" aria-pressed="${yes(rounds === n)}"><b>${n}</b><small>songs</small></button>`)}</div></section>
       <section data-key="level"><h2>How hard?</h2><div class="seg">${Object.entries(LADDERS).map(([id, l]) => html`<button type="button" data-act="ladder" data-id="${id}" aria-pressed="${yes(d.ladder === id)}"><b>${id[0].toUpperCase() + id.slice(1)}</b><small>${duel ? `${l.join(' ')}s` : `${l.slice(0, -1).join(' ')}s, on`}</small></button>`)}</div>
-        <p class="hint">Seconds of the song you have heard in total. Each part carries on where the last one stopped.${!duel && ' The last one plays until someone buzzes.'}</p></section>
+        <p class="hint">Seconds of the song you have heard in total. Each part carries on where the last one stopped.${!duel && ' The last one plays until someone buzzes.'}</p></section>`}
       ${d.pool !== 'demo' && signedIn() && html`<section data-key="sound"><h2>Where does it play?</h2>${soundPicker()}</section>`}
     </div>
     <footer class="bar">${problem(app.error)}${!app.error && why && !sign && html`<p class="hint center">${why}</p>`}
@@ -1034,7 +1055,7 @@ function tableScreen(v) {
   const r = v.r, live = r.heard, next = v.ladder[r.stage + 1];
   const out = p => live && !!r.passed?.[p];
   const passer = p => live && html`<button class="giveup p${p}" data-key="giveup${p}" data-act="giveup" data-p="${p}" aria-label="${v.names[p]}, ${out(p) ? 'take back the pass' : 'pass'}">${out(p) ? 'Undo' : 'Pass'}</button>`;
-  const half = p => html`<button class="half p${p} ${live && !out(p) ? 'live' : ''}" data-key="half${p}" data-act="buzz" data-p="${p}" ${(!live || out(p)) && html`disabled`} aria-label="${v.names[p]}, buzz">
+  const half = p => html`<button class="half p${p} buzzer ${live && !out(p) ? 'live' : ''}" data-key="half${p}" data-act="buzz" data-p="${p}" ${(!live || out(p)) && html`disabled`} aria-label="${v.names[p]}, buzz">
     <span class="mid">${out(p) ? html`<b class="ready">Passed</b><small>If ${v.names[1 - p]} passes too, guess the year</small>` : live ? html`<b class="shout">Buzz</b>` : html`<b class="ready">${r.stage ? 'Play on' : 'Get ready'}</b><small>${audio.starting ? 'Dropping the needle' : audio.warming ? 'Getting Spotify ready' : 'Tap the record to play'}</small>`}</span>
     <span class="who"><span class="nick">${v.names[p]}</span>${tags(v, p)}<b data-score="${p}">${v.scores[p]}</b></span></button>`;
   return html`<main class="table">${upright}${half(1)}${half(0)}${passer(1)}${passer(0)}
@@ -1146,13 +1167,372 @@ function overScreen(v) {
       <div class="row">${host && html`<button class="btn plain" data-act="tosetup">Change songs</button>`}<button class="btn plain" data-act="leave">Home</button></div></footer></main>`;
 }
 
+/* ---------- other games: each is one file in modes/, loaded when it is picked. CONTRACT.md in the main folder has the rules ---------- */
+
+const gameOf = d => { const g = gameById(d.game); return g && (d.mode === 'shared' || g.classic) ? g.id : 'classic'; };
+const ready = {};                 // id -> the loaded file
+const loading = new Map(), tries = {};
+function loadGame(id) {
+  if (!gameById(id) || gameById(id).classic) return Promise.reject(new Error('There is no such game.'));
+  if (!loading.has(id)) {
+    if (!document.querySelector(`link[data-game="${id}"]`)) {
+      const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `modes/${id}.css?v=202612222043-d84e72` });
+      link.dataset.game = id; document.head.append(link);
+    }
+    const again = tries[id] = (tries[id] ?? -1) + 1;   // a failed import can stay failed under the same address
+    const job = import(`./modes/${id}.js?v=202612222043-d84e72&try=${again}`).then(mode => {
+      const missing = NEEDED.filter(name => typeof mode[name] !== 'function');
+      if (missing.length) throw new Error(`modes/${id}.js lacks ${missing.join(', ')}`);
+      return ready[id] = mode;
+    });
+    job.catch(e => { console.warn(`The game ${id} did not load`, e); loading.delete(id); });
+    loading.set(id, job);
+  }
+  return loading.get(id);
+}
+const cannotLoad = id => `${gameById(id)?.name ?? 'That game'} could not be loaded. Check the connection and try again, or pick another game.`;
+// Loads the picked game ahead of time, so that its own choices can be shown.
+function preload() {
+  const id = gameOf(app.draft);
+  if (gameById(id).classic || ready[id]) return;
+  loadGame(id).then(() => { if (app.screen === 'setup') render(); }, () => { if (app.screen === 'setup' && gameOf(app.draft) === id) { app.error = cannotLoad(id); render(); } });
+}
+// The game's own choices, each with a valid value.
+function optionsFor(mode, d) {
+  const mine = d.opts?.[gameOf(d)] ?? {};
+  return Object.fromEntries((mode?.options ?? []).map(o => [o.key, o.choices.some(c => c.value === mine[o.key]) ? mine[o.key] : o.default ?? o.choices[0].value]));
+}
+
+let play = null;                  // what runs beside app.G and is not saved: { G, mode, ctx, timers, waiters, ... }
+const SONGS_WANTED = { first: 12, low: 5, more: 8, min: 2 };
+const RESERVE = 80;
+const sceneOf = (mode, S) => mode.scene ? mode.scene(S) : `${S.round}|${S.phase}`;
+const lookedUp = t => !t || t.clip.kind !== 'spotify' || !!t.fixedYear || !!t.yearChecked;
+
+function endPlay() {
+  if (!play) return;
+  for (const t of play.timers) { clearTimeout(t); clearInterval(t); }
+  for (const w of play.waiters) w.done(false);
+  play = null;
+}
+
+const LISTS = ['hits', 'years', 'anime', 'genre'];
+// The first songs of a game, and those kept back for later. Lists that are read in one go are read once.
+async function supply(d, want) {
+  if (LISTS.includes(d.pool)) return { tracks: await findSongs(d, want.first, null, !!want.spread), reserve: [] };
+  const all = await findSongs({ ...d, rounds: RESERVE }, RESERVE);
+  return { tracks: all.slice(0, want.first), reserve: all.slice(want.first) };
+}
+
+async function startMode() {
+  const d = app.draft, id = ++search, game = gameOf(d);
+  if (d.pool === 'demo') warmUp('demo'); else warmSpotify();
+  app.notice = ''; app.error = ''; app.busy = d.pool === 'demo' ? 'Cueing the tunes' : 'Finding songs'; render();
+  try {
+    const mode = await loadGame(game).catch(() => { throw new Error(cannotLoad(game)); });
+    if (id !== search) return;
+    const want = { ...SONGS_WANTED, ...mode.songs };
+    const { tracks, reserve } = await supply(d, want);
+    if (id !== search) return;
+    if (!tracks?.length) throw new Error('No songs were found there. Try another choice.');
+    if (tracks.length < want.min) throw new Error('There are too few songs there for this game. Try another choice.');
+    const names = twoNames(cleanName(d.names[0], 'Player 1'), cleanName(d.names[1], 'Player 2'));
+    endPlay(); stopClip();
+    app.role = 'shared'; app.S = app.v = null; ui.dial = null;
+    app.G = { id: game, names, S: mode.newGame({ names, tracks, options: optionsFor(mode, d), now: NOW }), local: {}, reserve, dry: false };
+    if (d.pool !== 'demo') remember(tracks);
+    app.busy = '';
+    openPlay(mode, false);
+    if (app.notice) toast(app.notice);
+  } catch (e) {
+    if (id !== search) return;
+    app.busy = ''; app.error = e?.message || 'Something went wrong while finding songs.'; say(app.error); render();
+    $('.problem')?.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function openPlay(mode, resumed) {
+  const G = app.G;
+  play = { G, mode, want: { ...SONGS_WANTED, ...mode.songs }, timers: new Set(), waiters: [], urgent: -1, looking: false, filling: false, retryAt: 0, clip: null, heard: { index: -1, at: 0 } };
+  play.ctx = contextFor(play);
+  app.screen = 'play'; app.error = ''; app.menu = false;
+  keepAwake(); save(); render(); scrollTo(0, 0);
+  guarded(() => mode.enter?.(play.ctx, { resumed }));
+  lookUpYears(); topUp(); knowChorus(G.S);
+}
+// After a reload the game's file has to be fetched again before its screen can be drawn.
+function resumePlay() {
+  const G = app.G;
+  loadGame(G.id).then(mode => { if (app.G === G && !play) openPlay(mode, true); }, () => {
+    if (app.G !== G) return;
+    app.G = null; app.role = null; app.screen = 'setup'; app.error = cannotLoad(G.id); save(); render();
+  });
+}
+// A mistake in a game's file must not stop the page. The browser tests fail on this message.
+function guarded(run) {
+  try { return run(); } catch (e) { console.error('Uncaught in the game', e); return undefined; }
+}
+
+// Fetches more songs before an open-ended game runs out.
+async function topUp() {
+  const p = play, G = p?.G;
+  if (!p || p.filling || G.dry || G.S.phase === 'over' || G.S.tracks.length - G.S.round - 1 >= p.want.low) return;
+  let more = G.reserve.splice(0, p.want.more), failed = false;
+  if (!more.length && LISTS.includes(app.draft.pool)) {
+    if (Date.now() < p.retryAt) return;
+    p.filling = true;
+    try { more = await findSongs(app.draft, p.want.more, new Set(G.S.tracks.map(songKey)), !!p.want.spread); }
+    catch { failed = true; p.retryAt = Date.now() + 20_000; }
+    p.filling = false;
+    if (play !== p) return;
+  }
+  const have = new Set(G.S.tracks.map(songKey));
+  more = more.filter(t => !have.has(songKey(t)) && have.add(songKey(t)));
+  if (!more.length) { if (!failed && !G.reserve.length) G.dry = true; save(); return failed ? undefined : topUp(); }
+  guarded(() => p.mode.addTracks ? p.mode.addTracks(G.S, more) : G.S.tracks.push(...more));
+  if (app.draft.pool !== 'demo') remember(more);
+  save(); render(); lookUpYears();
+}
+
+// Better years for the songs that Spotify dates by a reissue: the wanted one first, then the one on the table, then the rest.
+async function lookUpYears() {
+  const p = play;
+  if (!p || p.looking) return;
+  p.looking = true;
+  for (;;) {
+    const { S } = p.G, T = S.tracks, rest = T.map((_, i) => i);
+    // Songs before the one on the table are only unchecked at the start, when they lie open as first cards.
+    const i = [p.urgent, S.round, ...rest.slice(0, S.round), ...rest.slice(S.round)].find(k => T[k] && !lookedUp(T[k]));
+    if (i === undefined) break;
+    const year = await spotify.originalYear(T[i]).catch(() => null);
+    if (play !== p) return;
+    T[i].yearChecked = true;
+    const before = sceneOf(p.mode, S);
+    if (Number.isInteger(year) && year !== T[i].year) guarded(() => p.mode.setYear ? p.mode.setYear(S, i, year, false) : (T[i].year = year));
+    if (sceneOf(p.mode, S) !== before) settle(450);      // the year moved the game to another screen: a tap in flight must not hit its buttons
+    save();
+    p.waiters = p.waiters.filter(w => w.i !== i || w.done(true));
+    render();
+  }
+  p.looking = false;
+}
+
+// The end of every game sounds and looks the same as Classic's. Who won is read from the end screen the game drew.
+function cheerEnd(names) {
+  const over = $('main.over'), win = over?.classList.contains('p0') ? 0 : over?.classList.contains('p1') ? 1 : -1;
+  sfx('win'); buzzPhone(120);
+  setTimeout(() => { if (app.screen === 'play' && $('.over .record')) confetti($('.over .record'), win === 1 ? '#ff5a3c' : '#1f3fd6'); }, 300);
+  say(win < 0 ? 'It is a tie.' : `${names[win]} wins.`);
+}
+
+const tints = ['#1f3fd6', '#ff5a3c'];   // confetti for player 0 and 1: the colour that shows on their own half
+function contextFor(p) {
+  const { G, mode } = p, alive = () => play === p;
+  const noteHeard = () => {
+    if (!audio.on || !p.clip) return;
+    const at = p.clip.from + Math.min((performance.now() - audio.since) / 1000, p.clip.secs);
+    p.heard = { index: p.clip.index, at: Math.max(at, p.heard.index === p.clip.index ? p.heard.at : 0) };
+  };
+  const timer = (set, ms, fn) => {
+    if (!alive()) return 0;
+    const id = set(() => { if (set === setTimeout) p.timers.delete(id); if (alive()) guarded(fn); }, ms);
+    p.timers.add(id);
+    return id;
+  };
+  const ctx = {
+    id: G.id, html, now: NOW, tints, parts: null,
+    get state() { return G.S; },
+    get local() { return G.local; },
+    names: G.names,
+    get pool() { return { id: app.draft.pool, name: songsLabel(app.draft) }; },
+    get left() { return G.S.tracks.length - G.S.round - 1; },
+    get dry() { return G.dry && !G.reserve.length; },
+    get alive() { return alive(); },
+
+    // Runs the rules. True when the action counted: the game is then saved and drawn again.
+    act(player, action) {
+      if (!alive()) return false;
+      const before = sceneOf(mode, G.S), was = `${G.S.round} ${G.S.phase}`;
+      let ok = false;
+      try { ok = mode.apply(G.S, player, action); } catch (e) { console.error('Uncaught in the game', e); }
+      if (!ok) return false;
+      if (sceneOf(mode, G.S) !== before) { stopVoice(); ui.ownKeys = ui.digits = false; settle(450); scrollTo(0, 0); }
+      save(); render(); topUp(); lookUpYears();
+      if (G.S.phase === 'reveal' && was !== `${G.S.round} reveal` && autoOn()) { const { round } = G.S; ctx.after(700, () => { if (G.S.phase === 'reveal' && G.S.round === round && !document.hidden && !audio.starting) ctx.chorus(round); }); }
+      if (G.S.phase !== 'over') knowChorus(G.S);
+      if (G.S.phase === 'over' && !p.ended) { p.ended = true; cheerEnd(G.names); }
+      return ok;
+    },
+    // After changing ctx.local, or anything else the screen shows.
+    update() { if (alive()) { save(); render(); } },
+    settle,
+    calm,
+
+    // Must run directly inside a tap (a click, not data-now). False when nothing was started.
+    play(index, secs, { from = 0, onstart, onend } = {}) {
+      const t = G.S.tracks[index];
+      if (!alive() || !t || audio.starting || audio.warming) return false;
+      noteHeard();
+      p.clip = { index, from, secs };
+      playClip(t.clip, secs, { from,
+        onstart: () => { if (alive()) guarded(() => onstart?.()); },
+        onend: () => { if (!alive()) return; p.heard = { index, at: Math.max(from + secs, p.heard.index === index ? p.heard.at : 0) }; guarded(() => onend?.()); } });
+      return true;
+    },
+    // The best part of a song, for the reveal. When a round ends (phase 'reveal') this starts by itself.
+    chorus(index = G.S.round) {
+      const t = G.S.tracks[index];
+      if (!alive() || !t || audio.starting) return false;
+      noteHeard(); p.clip = null;
+      chorusOf(t.clip);
+      return true;
+    },
+    stop() { noteHeard(); stopClip(); },
+    sound() {
+      const now = audio.on ? sounding() : null, busy = !!now || audio.starting;
+      return { index: busy && p.clip ? p.clip.index : -1, playing: !!now, starting: audio.starting, warming: audio.warming, error: audio.error,
+        part: now?.part ?? 0, left: now?.left ?? 0, at: now && p.clip ? p.clip.from + now.part * p.clip.secs : 0 };
+    },
+    // How many seconds of this song have been heard since the page was opened.
+    heard(index) { noteHeard(); return p.heard.index === index ? p.heard.at : 0; },
+
+    flash(player, kind, big, small = '', { ms = 1250, far = false } = {}) { if (alive()) flash(player, kind, big, small, ms, far); },
+    toast(message) { if (alive()) toast(message); },
+    say,
+    sfx,
+    haptic: buzzPhone,
+    confetti(target, color = '#ffd23f') { confetti(typeof target === 'string' ? $(target) : target, color); },
+    after: (ms, fn) => timer(setTimeout, ms, fn),
+    every: (ms, fn) => timer(setInterval, ms, fn),
+    cancel(id) { clearTimeout(id); clearInterval(id); p.timers.delete(id); },
+
+    yearKnown: index => lookedUp(G.S.tracks[index]),
+    // Resolves with true once the song's first release year is known, or with false after `ms`.
+    yearReady(index, ms = 2500) {
+      if (!alive() || lookedUp(G.S.tracks[index])) return Promise.resolve(true);
+      p.urgent = index; lookUpYears();
+      return new Promise(done => { p.waiters.push({ i: index, done }); setTimeout(() => done(false), ms); });
+    },
+    // "Wrong year?": the players correct a year by hand, and the game judges the song again.
+    fixYear(index, year) {
+      const t = G.S.tracks[index];
+      if (!alive() || !t || !mode.setYear || !(year >= 1000 && year <= NOW) || year === t.year) return false;
+      t.yearChecked = true;
+      if (!guarded(() => mode.setYear(G.S, index, year, true))) return false;
+      save(); render();
+      return true;
+    },
+
+    // For parts.typing: what is in the field now, with the words the microphone was still hearing.
+    typed() { if (voice.state === 'on' && voice.text) fillFrom([voice.text]); return $('#g-any')?.value.trim() ?? ''; },
+    // True while the phone asks whether the microphone may be used: a clock should wait.
+    get asking() { return !!voice.asking && Date.now() - voice.asking < 20_000; },
+    // The best score ever on this phone: best('team') reads it, best('team', 340) raises it.
+    best(key, score = 0) {
+      const all = device.get('best') ?? {}, now = Math.max(all[key] ?? 0, score);
+      if (now !== (all[key] ?? 0)) device.set('best', { ...all, [key]: now });
+      return now;
+    },
+
+    again() { if (alive()) startGame(); },
+    setup() { if (alive()) actions.tosetup(); },
+    leave() { if (alive()) leave(); },
+    menu() { if (alive()) actions.menu(); },
+  };
+  ctx.parts = partsFor(ctx, p);
+  return ctx;
+}
+
+// Ready-made pieces of screen for the games. All of them return markup for html``.
+function partsFor(ctx, p) {
+  const title = t => showTitle(t.title);
+  return {
+    upright, menu: menuButton, disc, arm, field,
+    guessAttrs: guessInput,
+    // REVEAL ONLY: the address of a song's cover if it is safe to show, or null.
+    cover: track => safeCover(track?.cover),
+    // The record as the button that plays. `m` is the game's action; `small` and `big` are the label while it is silent.
+    record({ m = 'play', small = 'Play', big = '', inviting = false, label = 'Play the song', ring = true } = {}) {
+      const s = ctx.sound(), state = s.playing ? 'playing' : s.starting || s.warming ? 'starting' : 'idle';
+      return html`<button class="record ${state} ${inviting && state === 'idle' ? 'inviting' : ''}" data-key="record" data-m="${m}" aria-label="${s.playing ? 'Playing' : label}">
+        ${disc({ stages: ring ? 1 : 0, stage: 0, full: 0, playing: s.playing ? s : null })}
+        <span class="label"><small>${s.playing ? 'Listen' : state === 'starting' ? 'Cueing' : small}</small>${s.playing ? html`<b id="left">${s.left}</b>` : html`<b>${big}</b>`}</span>${arm}</button>`;
+    },
+    // Shown only when the music failed. `again` and `skip` are the game's actions.
+    trouble({ again = 'play', skip = 'skip' } = {}) {
+      return audio.error && html`<div class="trouble" role="alert"><p>${audio.error}</p><div class="row">
+        <button class="btn small" data-m="${again}">Try again</button><button class="btn small plain" data-act="menu">Change sound</button>${skip && html`<button class="btn small plain" data-m="${skip}">Skip song</button>`}</div></div>`;
+    },
+    who: (player, score, extra = '') => html`<span class="who"><span class="nick">${ctx.names[player]}</span>${extra}<b data-score="${player}">${score}</b></span>`,
+    // The answer. Only for the reveal: these show the title, the artist, the cover and the year.
+    sleeve(track, { playing = ctx.sound().playing } = {}) {
+      const cover = safeCover(track.cover);
+      return html`<div class="sleeve ${playing ? 'playing' : ''}"><div class="record">${disc({})}</div>
+        ${cover ? html`<img src="${cover}" alt="Album cover">` : html`<div class="blank" aria-hidden="true"><span>${title(track)}</span></div>`}</div>`;
+    },
+    answer(track, { year = true } = {}) {
+      const names = ctx.names, from = track.from === 'both' ? 'You both play this' : track.from === 0 || track.from === 1 ? `From ${names[track.from]}'s most played` : '';
+      return html`<div class="answer-text"><div><h1 class="${title(track).length > 26 ? 'long' : ''}">${title(track)}</h1><p>${track.artists.join(', ')}</p>${track.anime && html`<p class="show">${track.anime[0]}</p>`}${from && html`<p class="from">${from}</p>`}</div>
+        ${year && html`<b class="year-big">${track.year}</b>`}</div>`;
+    },
+    fixYear: index => p.mode.setYear && html`<div class="fix" role="group" aria-label="Correct the year"><button data-act="fixyear" data-i="${index}" data-n="-1" aria-label="One year earlier">-</button><span>Wrong year?</span><button data-act="fixyear" data-i="${index}" data-n="1" aria-label="One year later">+</button></div>`,
+    // The whole screen for typing or saying one answer, turned to player `p`: keys, suggestions, Speak, Clear.
+    // The game's action `answer` runs when it is locked in and reads ctx.typed(); `giveup` is the way out.
+    typing({ p: who, above, lock, hint = 'The song or the artist', left, clock }) {
+      ui.field = 'any';
+      const typed = $('#g-any')?.value ?? '', picks = ['off', 'blocked', 'silent'].includes(voice.state) ? suggest(typed, catalogue().any) : [];
+      const status = {
+        on: html`<b>${voice.text || 'Listening'}</b><small>${hint}</small>`,
+        lock: html`<b>Locking it in</b><small>Wrong? Clear it</small>`,
+        blocked: html`<b>The microphone is off</b><small>Tap Speak and allow it, or type</small>`,
+        silent: html`<b>Did not catch that</b><small>Tap Speak to try again, or type</small>`,
+        unsure: html`<b>Is that right?</b><small>Fix it, speak again or lock it in</small>`,
+        off: typed ? '' : html`<b>${canListen() ? 'Tap Speak and say it' : 'Type a few letters'}</b><small>${hint}</small>`,
+      }[voice.state];
+      return html`<main class="answer p${who} ${ui.ownKeys ? 'own' : ''}" data-key="typing${ctx.state.round}">
+        <header><div><p>${above}</p><h1>${ctx.names[who]}</h1></div><span id="${clock}" class="clock ${left <= 5 ? 'late' : ''}" role="timer" aria-label="Seconds left">${left}</span></header>
+        <form class="paper on-any" data-m="answer" data-typing data-key="form" autocomplete="off">
+          <div class="slot" data-key="slot">${field('g-any', 'Name it', guessInput('go', !ui.ownKeys))}${typed && html`<button type="button" class="wipe" data-key="wipe" data-act="wipe" data-part="any" aria-label="Clear it">${cross}</button>`}</div>
+          <div class="helper ${voice.state}" data-key="helper">${picks.length ? picks.map(name => html`<button type="button" class="pick" data-key="pick-${name}" data-act="pick" data-name="${name}"><span>${name}</span></button>`) : html`<div class="status" role="status">${voice.state === 'on' && html`<i class="ear">${mic}</i>`}<span>${status}</span>${clearAll()}</div>`}</div>
+          ${!ui.ownKeys && keyboard()}
+          <div class="row"><button type="button" class="btn plain" data-key="pass" data-m="giveup">No idea</button>${canListen() && html`<button type="button" class="btn plain speak ${voice.state === 'off' && !typed ? 'ask' : ''}" data-key="speak" data-act="speak" ${voice.state === 'on' && html`disabled`}>${mic}Speak</button>`}<button class="btn lock ${voice.state === 'lock' ? 'soon' : ''}" data-key="lock">${lock}</button></div></form></main>`;
+    },
+    // The whole end screen. win is 0, 1 or -1 for a tie; songs are { title, artist, year, note, marks: [a, b] }.
+    over({ win, scores, songs = [], heading = 'The songs', extra = '' }) {
+      const names = ctx.names;
+      return html`<main class="over ${win === 0 || win === 1 ? `p${win}` : 'tie'}" data-key="over">
+        <header><div class="record show playing">${disc({})}</div><h1><span>${win === 0 || win === 1 ? names[win] : 'Dead'}</span><span>${win === 0 || win === 1 ? 'wins' : 'even'}</span></h1></header>
+        <div class="final">${[0, 1].map(i => html`<div class="p${i}"><span class="nick">${names[i]}</span><b>${scores[i]}</b></div>`)}</div>
+        <div class="sheet">${extra}${songs.length > 0 && html`<h2>${heading}</h2><ol class="log">${songs.map(s => html`<li><div><b>${s.title}</b><small>${[s.artist, s.year, s.note].filter(x => x || x === 0).join(', ')}</small></div>
+          ${s.marks && [0, 1].map(i => html`<i class="p${i}">${s.marks[i]}</i>`)}</li>`)}</ol>`}</div>
+        <footer class="bar">${problem(app.error)}<button class="btn big" data-act="start">Play again</button>
+          <div class="row"><button class="btn plain" data-act="tosetup">Change game</button><button class="btn plain" data-act="leave">Home</button></div></footer></main>`;
+    },
+  };
+}
+
+function playScreen() {
+  const G = app.G;
+  if (!G || play?.G !== G) return html`<main class="wait" data-key="wait"><p>${G ? 'Getting the game ready.' : 'Waiting for the game.'}</p></main>`;
+  try {
+    const page = play.mode.screen(play.ctx);
+    if (page) return page;
+    throw new Error('the game drew nothing');
+  } catch (e) {
+    if (play.broken !== e.message) { play.broken = e.message; console.error('Uncaught in the game', e); }
+    return html`<main class="wait" data-key="broken"><div class="sheet"><p class="problem" role="alert">This game has a problem and cannot go on.</p><button class="btn big" data-act="tosetup">Pick another game</button><button class="btn plain" data-act="leave">Home</button></div></main>`;
+  }
+}
+const gameAct = el => { if (play) guarded(() => play.mode.actions?.[el.dataset.m]?.(play.ctx, el)); };
+
 function menuSheet() {
   const v = app.v, guest = app.role === 'guest';
   return html`<div class="overlay" data-key="menu"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="menu-title">
-    <h2 id="menu-title">${v ? `Song ${v.round + 1} of ${v.total}` : 'Menu'}</h2>
+    <h2 id="menu-title">${v ? `Song ${v.round + 1} of ${v.total}` : app.G ? gameById(app.G.id).name : 'Menu'}</h2>
     ${app.room && app.role === 'host' && html`<p class="facts"><b>Room ${app.room.code}</b><button class="btn small plain" data-act="copy" data-text="${roomLink()}">${ui.copied ? 'Copied' : 'Copy link'}</button></p>`}
-    ${guest ? html`<h3>Where does the music play?</h3>${guestSound()}` : v?.clip.kind === 'spotify' && html`<h3>Where does it play?</h3>${soundPicker()}${!signedIn() && html`<button class="btn" data-act="signin">Sign in to Spotify again</button>`}`}
+    ${guest ? html`<h3>Where does the music play?</h3>${guestSound()}` : (v?.clip ?? app.G?.S.tracks[0]?.clip)?.kind === 'spotify' && html`<h3>Where does it play?</h3>${soundPicker()}${!signedIn() && html`<button class="btn" data-act="signin">Sign in to Spotify again</button>`}`}
     ${(app.role !== 'guest' || ownSound()) && html`<div class="row"><button class="btn small plain" data-act="autoplay" aria-pressed="${yes(autoOn())}">Auto play: ${autoOn() ? 'on' : 'off'}</button></div>`}
+    ${app.G && gameById(app.G.id)?.how && html`<details class="how rules" data-key="rules"><summary>How to play</summary><p>${gameById(app.G.id).how}</p></details>`}
     <button class="btn big" data-act="closemenu">Keep playing</button>
     <button class="btn plain danger" data-act="leave">Leave the game</button></div></div>`;
 }
@@ -1166,7 +1546,7 @@ function render() {
   if (document.documentElement.dataset.look !== look) document.documentElement.dataset.look = look;
 }
 // Anime songs have a look of their own, see anime.css.
-const themed = () => app.v ? app.v.anime : app.role === 'guest' ? app.lobby?.songs === 'Anime' : ['setup', 'lobby'].includes(app.screen) && app.draft.pool === 'anime';
+const themed = () => app.G ? !!app.G.S.tracks[0]?.anime : app.v ? app.v.anime : app.role === 'guest' ? app.lobby?.songs === 'Anime' : ['setup', 'lobby'].includes(app.screen) && app.draft.pool === 'anime';
 
 /* ---------- taps and typing ---------- */
 
@@ -1178,16 +1558,26 @@ const actions = {
     const d = app.draft;
     d.mode = el.dataset.mode;
     if (d.mode === 'shared') d.names[0] ||= app.name;
-    warmUp('demo'); go('setup');
+    warmUp('demo'); go('setup'); preload();
   },
   pool(el) {
     setDraft({ pool: el.dataset.id });
     if (el.dataset.id === 'mine' && signedIn() && !app.playlists) refreshPlaylists();
     $('.panel')?.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
   },
+  game(el) {
+    const id = gameById(el.dataset.id) ? el.dataset.id : 'classic';
+    device.set('game', id); setDraft({ game: id }); preload();
+  },
+  opt(el) {
+    const game = gameOf(app.draft), option = ready[game]?.options?.find(o => o.key === el.dataset.opt), choice = option?.choices.find(c => String(c.value) === el.dataset.value);
+    if (!choice) return;
+    const opts = { ...app.draft.opts, [game]: { ...app.draft.opts?.[game], [option.key]: choice.value } };
+    device.set('opts', opts); setDraft({ opts });
+  },
+  fixyear(el) { const i = Number(el.dataset.i), t = app.G?.S.tracks[i]; if (t) play?.ctx.fixYear(i, t.year + Number(el.dataset.n)); },
   rounds(el) { setDraft({ rounds: Number(el.dataset.n) }); },
   ladder(el) { setDraft({ ladder: el.dataset.id }); },
-  begin(el) { device.set('start', el.dataset.id); setDraft({ start: el.dataset.id }); },
   genre(el) {
     const { id } = el.dataset, { genres } = app.draft, now = genres.includes(id) ? genres.filter(g => g !== id) : [...genres, id];
     device.set('genres', now); setDraft({ genres: now });
@@ -1214,9 +1604,9 @@ const actions = {
     save(); render(); scrollTo(0, 0);
   },
   tosetup() {
-    stopClip(); app.S = app.v = null; ui.dial = null;
+    stopClip(); endPlay(); app.S = app.v = app.G = null; ui.dial = null;
     if (app.role === 'shared') app.role = null;
-    go('setup'); tellLobby();
+    go('setup'); tellLobby(); preload();
   },
   start: startGame,
   cancel() { search++; app.busy = ''; render(); },
@@ -1245,7 +1635,7 @@ const actions = {
   giveup(el) { act(Number(el.dataset.p), { type: 'giveup' }); },
   more() { if (act(0, { type: 'more' }) && app.v.phase === 'listen') actions.play(); },
   skip() { stopClip(); if (act(0, { type: 'skip' })) toast('Song skipped'); render(); },
-  pass() { const v = app.v; act(v.phase === 'answer' ? v.r.turn : me(), { type: 'guess', title: '', artist: '' }); },
+  pass() { const v = app.v; if (app.G) return $('.answer [data-m="giveup"]')?.click(); act(v.phase === 'answer' ? v.r.turn : me(), { type: 'guess', title: '', artist: '' }); },
   dial(el) { turnDial(Number(el.dataset.p), Number(el.dataset.n)); },
   year(el) { const p = Number(el.dataset.p); act(p, { type: 'year', year: ui.dial.years[p] }); buzzPhone(25); },
   fix(el) { act(0, { type: 'fixYear', year: app.v.track.year + Number(el.dataset.n) }); },
@@ -1274,15 +1664,17 @@ function turnDial(p, n) {
 }
 
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-act]');
+  const el = e.target.closest('[data-act], [data-m]');
   if (!el || el.disabled || settling()) return;
+  // A game's button with data-now has already counted when the finger landed. Only a keyboard gets here without that.
+  if (el.dataset.m !== undefined) return el.dataset.now === undefined || e.detail === 0 ? gameAct(el) : undefined;
   actions[el.dataset.act]?.(el);
 });
 // A tap on a key must not take the focus from the text, and screen readers send only a click.
 document.addEventListener('mousedown', e => { if (e.target.closest('[data-char], .pick, .wipe')) e.preventDefault(); });
 document.addEventListener('click', e => { const key = e.detail === 0 && e.target.closest('[data-char]'); if (key) pressKey(key.dataset.char); });
 document.addEventListener('focusin', e => {
-  if (app.screen !== 'game' || !['g-title', 'g-artist'].includes(e.target.id)) return;
+  if (!['game', 'play'].includes(app.screen) || !['g-title', 'g-artist', 'g-any'].includes(e.target.id)) return;
   ui.field = e.target.id.slice(2);
   if (voice.state !== 'off') stopVoice();
   render();
@@ -1293,6 +1685,8 @@ document.addEventListener('pointerdown', e => {
   if (key) { if (!settling()) pressKey(key.dataset.char); return; }
   const buzzer = e.target.closest('[data-act="buzz"]');
   if (buzzer && !buzzer.disabled) return actions.buzz(buzzer);
+  const now = e.target.closest('[data-m][data-now]');
+  if (now) return now.disabled || settling() ? undefined : gameAct(now);
   const ruler = e.target.closest('[data-ruler]');
   if (!ruler) return;
   const p = Number(ruler.dataset.ruler), side = ruler.dataset.flip ? 1 : -1;
@@ -1309,6 +1703,7 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('submit', e => {
   e.preventDefault();
   if (e.target.dataset.form === 'guess') return settling() ? undefined : submitGuess();
+  if (e.target.dataset.m !== undefined) return settling() ? undefined : gameAct(e.target);
   if (e.target.dataset.form === 'join') {
     const code = app.code.trim().toUpperCase();
     if (!/^[A-Z]{4}$/.test(code)) { app.error = 'Type the four letters of the room code.'; return render(); }
@@ -1326,7 +1721,7 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('input', e => {
   const { bind } = e.target.dataset, value = e.target.value;
-  if (app.screen === 'game' && ['g-title', 'g-artist'].includes(e.target.id)) { if (voice.state !== 'off') stopVoice(); render(); }
+  if (['game', 'play'].includes(app.screen) && ['g-title', 'g-artist', 'g-any'].includes(e.target.id)) { if (voice.state !== 'off') stopVoice(); render(); }
   if (bind === 'name') { app.name = value; device.set('name', value.trim()); save(); }
   if (bind === 'name0' || bind === 'name1') { app.draft.names[Number(bind.at(-1))] = value; if (bind === 'name0') { app.name = value; device.set('name', value.trim()); } save(); render(); }
   if (bind === 'code') { app.code = e.target.value = value.toUpperCase().replace(/[^A-Z]/g, ''); if (app.screen === 'join') render(); }
@@ -1388,7 +1783,9 @@ async function boot() {
   if (back?.error) app.error = back.error;
   if (app.preview) app.draft.pool = 'demo';
   if (alone()) app.draft.mode = 'shared';
+  if (!gameById(app.draft.game)) app.draft.game = 'classic';
   save(); render();
+  if (app.screen === 'setup') preload();
   if (back && app.screen === 'setup') $('.panel')?.scrollIntoView({ block: 'center' });
 }
 boot().catch(e => { console.error(e); app.screen = 'home'; render(); });

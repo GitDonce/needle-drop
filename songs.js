@@ -1,7 +1,7 @@
 // Built-in song lists and the pickers that draw from them. No browser APIs, so tests can import it.
-import { norm, titleForms } from './match.js?v=202612222016-58420b';
-import { GENRES as GENRE_TEXT } from './genres.js?v=202612222016-58420b';
-import { ANIME_TEXT } from './anime.js?v=202612222016-58420b';
+import { norm, titleForms } from './match.js?v=202612222043-d84e72';
+import { GENRES as GENRE_TEXT } from './genres.js?v=202612222043-d84e72';
+import { ANIME_TEXT } from './anime.js?v=202612222043-d84e72';
 
 // One song per line: year | title | artist; second artist
 // The year is the first release (single or album, whichever came first) of that artist's own recording.
@@ -369,8 +369,10 @@ function freshFirst(songs, avoid, order) {
   return [fresh, used.slice(0, half), used.slice(half)].flatMap(order);
 }
 
-export function pickHits(n, avoid = new Set()) {
-  return freshFirst(SONGS.filter(s => s.hits), avoid, shuffle).slice(0, n);
+// Most of the hits are from the last fifteen years. With `spread` they come one from each decade in turn, for as long
+// as the older ones last: the games about years would otherwise ask whether a song is from 2018 or 2019.
+export function pickHits(n, avoid = new Set(), spread = false) {
+  return freshFirst(SONGS.filter(s => s.hits), avoid, spread ? acrossDecades : shuffle).slice(0, n);
 }
 
 export const pickAnime = (n, avoid = new Set()) => freshFirst(ANIME, avoid, shuffle).slice(0, n);
