@@ -1542,7 +1542,9 @@ function contextFor(p) {
 function partsFor(ctx, p) {
   const title = t => showTitle(t.title);
   return {
-    upright, menu: menuButton, disc, arm, field,
+    // The menu, and right under it Skip while both could be stuck on a song (the game's `stuck`).
+    get menu() { return app.G && p.mode.stuck?.(app.G.S) ? html`<div class="menu corner"><button class="round-btn" data-act="menu" aria-label="Game menu">${icon.menu}</button><button class="round-btn skip-now" data-key="skipnow" data-act="drop" aria-label="Skip this song">Skip</button></div>` : menuButton; },
+    upright, disc, arm, field,
     guessAttrs: guessInput,
     // REVEAL ONLY: the address of a song's cover if it is safe to show, or null.
     cover: track => safeCover(track?.cover),

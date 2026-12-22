@@ -1576,6 +1576,24 @@ test('hosted game team: Spotify songs, both right, both wrong, a song that will 
 });
 
 // Each game brings its own browser tests: test/modes/<id>.e2e.mjs exports a function that gets these tools.
+const PLAY = { cover: '.cover-rec .record', older: '.record', quick: '.quick-puck .record', timeline: '.record', bid: null };
+for (const [id, record] of Object.entries(PLAY)) test(`one tap on Skip in another game: ${id}`, { clientId: '' }, async world => {
+  for (const device of [PHONE, TALL]) {
+    const phone = await startMode(world, id, { device }), now = () => phone.game(), playing = id === 'cover' ? '.cover-look:not(.cover-quiet)' : '.record.playing';
+    await phone.see('.skip-now'); if (record) { await phone.press(record); await phone.see(playing); await phone.wait(700); }
+    // Nothing lies on top of the button, and it lies on nothing else that can be tapped.
+    const clash = await phone.page.evaluate(() => { const box = document.querySelector('.skip-now').getBoundingClientRect(), hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      return [...document.querySelectorAll('#app button, #app input')].filter(b => !b.matches('.skip-now, .record, .cover-buzz') && b.checkVisibility({ visibilityProperty: true }) && hit(box, b.getBoundingClientRect())).map(b => b.className + ' ' + b.textContent.trim()); });
+    assert.deepEqual(clash, []); await phone.look(`skip ${id} ${device === PHONE ? 'small' : 'tall'}`);
+    const S = await now(), had = [S.scores, S.lives, S.rope, S.rows?.map(r => r.length)];
+    await phone.press('.skip-now'); await phone.until(r => JSON.parse(sessionStorage.getItem('nd-session')).G.S.round === r, S.round + 1);
+    const T = await now(); assert.deepEqual([T.scores, T.lives, T.rope, T.rows?.map(r => r.length)], had, 'nobody wins or loses anything');
+    await phone.see('.skip-now'); assert.ok(!['reveal', 'over'].includes(T.phase));
+    if (record && id !== 'timeline') await phone.see(playing);
+    await phone.press('.skip-now'); await phone.until(r => JSON.parse(sessionStorage.getItem('nd-session')).G.S.round === r, S.round + 2);      // and again, right away
+  }
+});
+
 const kit = { test, assert, Person, PHONE, TALL, COMPUTER, SONGS, norm, titleOk, artistOk, showTitle, typo, signIn, startMode, sharedRound, next, heardClips, checkClips, wholeClip };
 for (const file of readdirSync(new URL('./modes/', import.meta.url)).filter(f => f.endsWith('.e2e.mjs')).sort()) (await import(`./modes/${file}`)).default(kit);
 

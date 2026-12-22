@@ -89,6 +89,9 @@ export function apply(S, p, a) {
 
 // A better year arrived, or the players corrected it. The song on the table is judged again and its card moves;
 // an older card keeps its owner and only finds its new place in the row.
+// While nobody may know the song, a Skip button is on the table.
+export const stuck = S => S.phase === 'listen';
+
 export function setYear(S, index, year, byHand) {
   const t = S.tracks[index];
   if (!t || !Number.isInteger(year) || t.year === year) return false;

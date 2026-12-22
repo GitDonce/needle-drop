@@ -70,8 +70,8 @@ export function apply(S, p, a) {
       const text = String(a.text ?? '').trim().slice(0, 100), by = judge(S, text), points = POINTS[S.bid];
       return reveal({ kind: by ? 'hit' : 'miss', by, text, late: !!a.late, bidder: p, secs: S.bid, points, to: by ? p : other });
     }
-    case 'skip':                                                         // the song will not play
-      return S.phase === 'listen' && reveal({ kind: 'skip', bidder: null, secs: 0, points: 0, to: null });
+    case 'skip':                                                         // nobody has bid yet, or the song will not play
+      return (S.phase === 'listen' || (S.phase === 'bid' && S.bid === null)) && reveal({ kind: 'skip', bidder: null, secs: 0, points: 0, to: null });
     case 'next':
       if (S.phase !== 'reveal') return false;
       if (Math.max(...S.scores) >= S.goal || S.round + 1 >= S.tracks.length) { S.phase = 'over'; return true; }
@@ -84,6 +84,9 @@ export function apply(S, p, a) {
 
 // A better year arrived, or the players corrected it. Points do not depend on the year, but the decade clue does:
 // once that is on the table the year stays as it is until the song is revealed. It is kept and shown with the answer.
+// While nobody may know the song, a Skip button is on the table.
+export const stuck = S => S.phase === 'bid' && S.bid === null;
+
 export function setYear(S, index, year) {
   const t = S.tracks[index];
   if (!t) return false;

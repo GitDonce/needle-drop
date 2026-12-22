@@ -113,6 +113,9 @@ export function apply(S, p, a, rand = Math.random) {
 }
 
 // A better year arrived. Nothing here is judged by the year, so it is only stored.
+// While nobody may know the song, a Skip button is on the table.
+export const stuck = S => S.phase === 'ready' || S.phase === 'look';
+
 export function setYear(S, index, year) {
   const t = S.tracks[index];
   if (!t || t.year === year) return false;

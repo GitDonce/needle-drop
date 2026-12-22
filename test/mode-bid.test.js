@@ -1,7 +1,7 @@
 // Rules of Bid, without a browser. Run with: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, apply, setYear, options, songs, scene, judge, LADDER, POINTS } from '../public/modes/bid.js';
+import { newGame, apply, setYear, stuck, options, songs, scene, judge, LADDER, POINTS } from '../public/modes/bid.js';
 
 const tracks = n => Array.from({ length: n }, (_, i) => ({ title: ['Yesterday', 'Billie Jean - Remastered 2011', 'Dancing Queen', 'Hey Jude', 'Imagine', 'Waterloo', 'Thriller', 'Help!'][i] ?? `Song ${i}`,
   artists: [['The Beatles', 'Michael Jackson', 'ABBA', 'The Beatles', 'John Lennon', 'ABBA', 'Michael Jackson', 'The Beatles'][i] ?? `Artist ${i}`], year: 1965 + i * 3, cover: null, clip: { kind: 'demo', id: `t${i}` } }));
@@ -126,8 +126,8 @@ test('bid: two passes skip the song without points, one pass hands the opening o
 
 test('bid: a song that will not play is skipped', () => {
   const S = start();
-  assert.equal(apply(S, 0, { type: 'skip' }), false, 'nothing to skip while bidding');
-  apply(S, 0, { type: 'bid', secs: 3 }); apply(S, 1, { type: 'prove' });
+  { const T = start(); assert.ok(stuck(T) && apply(T, 0, { type: 'skip' }), 'one tap while nobody has bid'); assert.equal(T.last.kind, 'skip'); }
+  apply(S, 0, { type: 'bid', secs: 3 }); assert.ok(!stuck(S)); assert.equal(apply(S, 0, { type: 'skip' }), false, 'nobody skips out of a bid'); apply(S, 1, { type: 'prove' });
   assert.ok(apply(S, 0, { type: 'skip' })); assert.equal(S.phase, 'reveal'); assert.equal(S.last.kind, 'skip'); assert.deepEqual(S.scores, [0, 0]);
   assert.equal(S.log.length, 1);
 });

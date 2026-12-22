@@ -81,6 +81,7 @@ a song and `S.round + 1 >= S.tracks.length`. `ctx.left` is the number of unheard
 | `ctx.play(index, secs, { from = 0, onstart, onend })` | plays `S.tracks[index]` for `secs` seconds starting at second `from`. Returns false if nothing was started (Spotify still loading, or a clip is just starting). `onstart` when sound really begins, `onend` when the `secs` are over (not after `ctx.stop()`). |
 | `ctx.stop()` | silence, now |
 | `ctx.playOn(index, { from = 0, again = 0, onstart })` | for a song that plays until somebody decides: to its end, then again from `again`, as long as the phase is not `reveal`. Use this wherever players may think as long as they like |
+| `stuck(S)` | optional export: true while both players may be stuck on the song. `parts.menu` then carries a Skip button too, which runs `skip` and `next`. Not for a moment in which a skip would dodge a loss |
 | `waiting(S)`, `actions.timeup(ctx, p)`, `ctx.hurry` | optional export and action: `waiting` says who is still to answer after the other one passed (0, 1 or -1). That player then has 5 seconds, `ctx.hurry` shows them, `timeup` runs when they are over |
 | `ctx.sound()` | `{ index, playing, starting, warming, error, part (0..1), left (whole seconds), at (second of the song) }` |
 | `ctx.heard(index)` | how many seconds of that song were heard since the page opened (to carry on where it stopped: `from: ctx.heard(i)`) |
