@@ -840,6 +840,19 @@ test('two phones without a server, Both of you: refused first, then top and like
   await host.press('.record'); await guest.see('.record.playing');
 });
 
+test('two phones, an account Spotify does not know: let in from the room, and the songs come by themselves', async world => {
+  const host = await Person.open(world, PHONE), guest = await Person.open(world, TALL);
+  await host.page.goto(world.hosted); await host.type('#name', 'Ann'); await host.press('[data-mode="duel"]'); await host.press('.card.both'); await signIn(host, '.bar [data-act="signin"]', 'ann');
+  const code = await openRoom(host);
+  await guest.page.goto(`${world.hosted}?room=${code}`); await guest.type('#name', 'Bo'); await guest.press('.sheet .btn.big'); await signIn(guest, '.sheet [data-act="signin"][data-pool]', 'stranger');
+  await host.see('[data-act="askagain"]'); assert.ok(!await host.has('[data-slot="second"]'), 'signing in here would be refused too'); await host.page.evaluate(() => document.querySelector('[data-key="pools"]').scrollIntoView()); await host.look('let-in');
+  assert.match(await host.page.getAttribute('[data-key="pools"] a', 'href'), /^https:\/\/developer\.spotify\.com\/dashboard\/[\w-]+\/users$/);
+  await host.press('[data-act="askagain"]'); await host.see('[data-act="askagain"]');      // not on the list yet: refused again
+  ACCOUNTS.stranger.member = true;
+  try { await host.press('[data-act="askagain"]'); await host.see('text=Bo\'s songs: added'); await guest.see('.ok:has-text("top and liked")'); } finally { ACCOUNTS.stranger.member = false; }
+  await host.press('[data-act="start"]:not([disabled])'); await guest.see('.duel');
+});
+
 test('one player passes: the other has five seconds, then it is the year', async world => {
   const phone = await Person.open(world, PHONE);
   await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await signIn(phone, '.bar [data-act="signin"]', 'ann'); await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-act="start"]'); await phone.see('.table');

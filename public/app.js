@@ -676,6 +676,7 @@ function hear(d) {
   }
   if (d.t === 'new' && app.screen === 'game') { stopClip(); audio.remote = null; app.v = null; app.screen = 'guest'; ui.dial = null; }     // a new game follows
   if (d.t === 'view' && d.v?.r && Array.isArray(d.v.names)) { app.peer.name = d.v.names[0]; keepAwake(); show(d.v, !app.v); }
+  if (d.t === 'again' && !app.v && signedIn() && app.guest.pool === 'refused') addMySongs();
   if (d.t === 'names' && Array.isArray(d.songs)) app.names = d.songs.slice(0, 100).filter(s => typeof s?.title === 'string' && Array.isArray(s.artists) && s.artists.length && s.artists.every(a => typeof a === 'string'));
   if (d.t === 'sound') {
     const secs = clamp(Number(d.secs) || 0, 0, 400);
@@ -885,7 +886,7 @@ function accounts() {
     ${row(0, cleanName(app.name, 'You'), ok[0] ? 'Connected' : 'Plays the music, needs Premium', ok[0] ? html`<button type="button" class="btn small" data-act="signout" aria-label="Sign out of Spotify">Sign out</button>` : html`<button type="button" class="btn small" data-act="signin" data-slot="other" aria-label="Connect your Spotify">Connect</button>`)}
     ${row(1, 'Player 2', second ? 'Songs added' : 'Adds their own songs', second ? html`<button type="button" class="btn small" data-act="forget" aria-label="Remove player 2's songs">Remove</button>` : html`<button type="button" class="btn small" data-act="signin" data-slot="second" aria-label="Connect player 2's Spotify">Connect</button>`)}
     <p class="hint">One phone: player 2 taps Connect here and signs in. Two phones: player 2 opens this page on their own phone and connects in the top row.</p>
-    <details class="how" data-key="letin"><summary>Player 2 gets an error?</summary>${letIn("player 2's")}</details></section>`;
+    <details class="how" data-key="letin"><summary>Player 2 can't sign in?</summary>${letIn("player 2's")}</details></section>`;
 }
 
 const screens = {
@@ -1057,7 +1058,10 @@ function howToJoin() {
     <p>${location.protocol === 'http:' ? 'It has to be on the same Wi-Fi. Then type' : 'Then type'} the room code.</p></div>`;
 }
 // Spotify only answers accounts that the owner of its app has listed. That is done once, on Spotify's own page.
-const letIn = whose => html`<p class="hint">Only once: put ${whose} Spotify email on your list. Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">your Spotify app</a>, then Settings, User Management, Add user.</p>`;
+const letIn = (whose, button = '') => html`<ol class="todo"><li>Ask for ${whose} Spotify email.</li>
+    <li>Open your list at Spotify, type the email there and tap Add user.</li></ol>
+  <a class="btn small" href="https://developer.spotify.com/dashboard/${encodeURIComponent(app.clientId)}/users" target="_blank" rel="noopener">Open my Spotify list</a>${button}
+  <p class="hint">Only once, and only you can do it. If the list does not open: tap your app there, then Settings, then User Management.</p>`;
 function lobbyScreen() {
   const d = app.draft, here = app.peer.on, name = app.peer.name || 'Player 2', need = d.pool === 'both' && !app.guestPool, why = whyNot(d);
   return html`<main class="lobby">${app.link === 'offline' && netBanner()}
@@ -1071,8 +1075,8 @@ function lobbyScreen() {
       ${howToJoin()}
       <p class="facts"><b>${songsLabel(d)}</b><span>${songCount(d)} songs, ${d.ladder}</span></p>
       ${d.pool === 'both' && html`<div class="panel" data-key="pools"><p>${need ? `Waiting for ${name} to add their songs.` : `${name}'s songs: added`}</p>
-        ${need && here && app.peer.refused && html`<p><b>Spotify refused ${name}'s account.</b></p>${letIn(`${name}'s`)}`}
-        ${need && here && html`<button class="btn small" data-act="signin" data-slot="second">Sign in here as ${name}</button>
+        ${need && here && app.peer.refused && html`<p><b>Spotify refused ${name}'s account.</b> You have to let ${name} in:</p>${letIn(`${name}'s`, html`<button class="btn small" data-act="askagain">I added ${name}, try again</button>`)}`}
+        ${need && here && !app.peer.refused && html`<button class="btn small" data-act="signin" data-slot="second">Sign in here as ${name}</button>
           <p class="hint">Only used to read top and liked songs, then forgotten. If Spotify still shows ${cleanName(app.name, 'Player 1')}'s account, choose "Not you?".</p>`}
         ${need && html`<button class="link" data-act="justmine">Just use ${cleanName(app.name, 'Player 1')}'s songs</button>`}</div>`}
     </div>
@@ -1099,7 +1103,7 @@ function guestScreen() {
       ${l && html`<p class="facts"><b>${l.songs}</b><span>${l.setup ? `${host} is choosing` : `Picked by ${host}`}</span></p>`}
       ${l?.needPool && html`<section data-key="pool"><h2>Your songs</h2>${!needs ? html`<p class="ok">Your top and liked songs are added.</p>`
         : app.guest.pool === 'busy' ? html`<p>Adding your songs.</p>`
-        : app.guest.pool === 'refused' ? html`<p><b>Spotify does not know you here yet.</b> Tell ${host} the email of your Spotify account. ${host} adds it once, then tap Try again.</p><button class="btn" data-act="addpool">Try again</button><button type="button" class="link" data-act="signin" data-pool="1" data-slot="other">Use another Spotify account</button>`
+        : app.guest.pool === 'refused' ? html`<p><b>Spotify does not know you here yet.</b> Tell ${host} the email of your Spotify account. ${host} adds it once, then your songs come by themselves.</p><button class="btn" data-act="addpool">Try again</button><button type="button" class="link" data-act="signin" data-pool="1" data-slot="other">Use another Spotify account</button>`
         : signedIn() ? html`<button class="btn" data-act="addpool">Add my top and liked songs</button>`
         : canSignIn() ? html`<button class="btn" data-act="signin" data-pool="1">Add my songs from Spotify</button><p class="hint">You sign in at Spotify and come straight back.</p>`
         : html`<p>Add them on ${host}'s screen: press "Sign in here" there.</p>`}</section>`}
@@ -1728,6 +1732,7 @@ const actions = {
   share() { navigator.share({ title: 'Needle Drop', text: `Guess the song with me. Room ${app.room.code}`, url: roomLink() }).catch(() => {}); },
   guestsound(el) { stopClip(); audio.remote = null; app.guest.sound = el.dataset.id; if (el.dataset.id === 'own' && (app.lobby?.demo || app.v?.clip.kind === 'demo')) warmUp('demo'); else if (el.dataset.id === 'own') warmSpotify(); save(); render(); },
   addpool: addMySongs,
+  askagain() { app.peer.refused = false; app.room?.send({ t: 'again' }); render(); },        // their phone tries once more, nobody has to tap there
   reconnect() { app.error = ''; connect(app.seat); render(); },
   menu() { app.menu = true; stopVoice(); if (audio.error) audio.error = ''; render(); $('.dialog .btn.big')?.focus({ preventScroll: true }); },
   closemenu() { app.menu = false; render(); waitAgain(); },
