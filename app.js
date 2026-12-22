@@ -92,6 +92,7 @@ function go(screen) {
 
 const audio = { on: false, starting: false, since: 0, secs: 0, error: '', id: 0, player: null, remote: null, warming: false };
 const players = {};
+let heard = { round: -1, at: 0 };
 const sfx = async (...a) => { try { await sound.sfx(...a); } catch { /* never block the game */ } };
 const buzzPhone = ms => { try { sound.haptic(ms); } catch { /* no vibration */ } };
 const confetti = (el, color) => { try { if (el) sound.burst(el, color); } catch { /* decoration only */ } };
@@ -116,20 +117,22 @@ async function warmSpotify() {
 }
 
 // Must run directly inside a tap: phones only allow sound that starts from one.
-async function playClip(clip, secs, onstart) {
+async function playClip(clip, secs, { from = 0, onstart } = {}) {
+  markHeard();
   const id = ++audio.id;
-  Object.assign(audio, { starting: true, on: false, error: '', secs });
+  Object.assign(audio, { starting: true, on: false, error: '', secs, from, round: app.v.phase === 'listen' ? app.v.round : -1 });
   try {
     const player = playerFor(clip.kind);
     if (audio.player && audio.player !== player) audio.player.stop()?.catch?.(() => {});
     audio.player = player;
     const playing = player.play(clip, secs, {
+      from,
       onstart() {
         if (id !== audio.id) return;
         Object.assign(audio, { starting: false, on: true, since: performance.now() });
         tellSound(secs); onstart?.(); render(); tick();
       },
-      onend() { if (id === audio.id) { audio.on = audio.starting = false; tellSound(0); render(); } },
+      onend() { if (id === audio.id) { markHeard(secs); audio.on = audio.starting = false; tellSound(0); render(); } },
     });
     render();
     await playing;
@@ -140,7 +143,20 @@ async function playClip(clip, secs, onstart) {
     tellSound(0); say(audio.error); render();
   }
 }
+// How far into this round's song this phone has got, so that a longer clip carries on from there.
+function markHeard(played = (performance.now() - audio.since) / 1000) {
+  if (!audio.on || audio.round < 0) return;
+  const before = heard.round === audio.round ? heard.at : 0;
+  heard = { round: audio.round, at: Math.max(before, audio.from + Math.min(played, audio.secs)) };
+}
+// The clip a tap on the record plays: the new part first, and after that everything so far from the beginning.
+function nextClip(v) {
+  const { stage } = v.r, end = v.ladder[stage], at = heard.round === v.round ? heard.at : stage ? v.ladder[stage - 1] : 0;
+  const from = at < end - .5 && stage > 0 ? at : 0;
+  return { from, secs: end - from };
+}
 function stopClip() {
+  markHeard();
   audio.id++; audio.error = '';
   if (audio.on) tellSound(0);
   audio.on = audio.starting = false;
@@ -194,6 +210,7 @@ function changed() {
 function show(v, quiet = false) {
   const old = app.v, moved = !old || old.round !== v.round || old.phase !== v.phase || old.r.stage !== v.r.stage;
   if (old && moved) { stopClip(); audio.remote = null; }
+  if (old?.round !== v.round) heard = { round: v.round, at: 0 };
   if (moved || old.r.turn !== v.r.turn) settle(450);
   app.v = v;
   if (v.phase === 'answer') {
@@ -233,10 +250,11 @@ function celebrate(v, old) {
     say(`${name} got the ${hits.join(' and ')}, ${pts} points.`);
   }
   if (type === 'miss' || type === 'pass') {
-    const next = v.phase === 'answer' ? `${v.names[v.r.turn]} can steal it` : v.phase === 'year' ? 'On to the year' : `Next clip: ${v.ladder[v.r.stage]} seconds`;
+    const next = v.phase === 'answer' ? `${v.names[v.r.turn]} can steal it` : v.phase === 'year' ? 'On to the year' : `${v.ladder[v.r.stage] - v.ladder[v.r.stage - 1]} more seconds`;
     if (type === 'miss') { if (mine) { flash(p, 'miss', 'Nope', me() === null ? next : ''); sfx('miss'); buzzPhone(20); } say(`${name} missed.`); }
     else if (me() === null) { flash(p, 'pass', 'Pass', next); say(`${name} passed.`); }
   }
+  if (type === 'skipped') { flash(0, 'pass', 'Skipped', `It was ${v.last.title} by ${v.last.artist}`, 2400); say(`Skipped. It was ${v.last.title} by ${v.last.artist}.`); }
   if (type === 'reveal') {
     sfx('reveal');
     const spot = [0, 1].filter(i => v.r.yearPts[i] === 60);
@@ -259,13 +277,13 @@ function celebrate(v, old) {
 const winner = v => v.scores[0] === v.scores[1] ? -1 : v.scores[0] > v.scores[1] ? 0 : 1;
 
 let flashTimer = 0;
-function flash(p, kind, big, small) {
+function flash(p, kind, big, small, ms = 1250) {
   const el = $('#flash');
-  settle(1050);                                          // nobody can aim at a button under it
+  settle(ms - 200);                                          // nobody can aim at a button under it
   clearTimeout(flashTimer);
   el.innerHTML = html`<div class="flash p${p} ${kind}"><b>${big}</b>${small && html`<span>${small}</span>`}</div>`.s;
   if (kind === 'hit') setTimeout(() => confetti(el.querySelector('b'), p ? '#ff5a3c' : '#1f3fd6'), 120);
-  flashTimer = setTimeout(() => { el.innerHTML = ''; }, 1250);
+  flashTimer = setTimeout(() => { el.innerHTML = ''; }, ms);
 }
 function toast(message) {
   const el = $('#flash');
@@ -569,13 +587,13 @@ function disc({ stages = 0, stage = -1, full = 0, playing = null }) {
 const arm = html`<svg class="arm" viewBox="0 0 60 130" aria-hidden="true"><path d="M44 16v58L22 108" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="m27 99-13 20" stroke="#14110f" stroke-width="13" stroke-linecap="round"/><path d="m27 99-13 20" stroke="#fff" stroke-width="7" stroke-linecap="round"/><circle cx="44" cy="16" r="13" fill="#fff" stroke="#14110f" stroke-width="3"/><circle cx="44" cy="16" r="4" fill="#14110f"/></svg>`;
 
 function recordFor(v, { mute = false } = {}) {
-  const r = v.r, secs = v.ladder[r.stage], now = v.phase === 'listen' ? sounding() : null;
+  const r = v.r, secs = v.ladder[r.stage], more = r.stage && !r.heard ? secs - v.ladder[r.stage - 1] : 0, now = v.phase === 'listen' ? sounding() : null;
   const state = now ? 'playing' : audio.starting || (audio.warming && !mute) ? 'starting' : 'idle';
   return html`<button class="record ${state} ${!r.heard && !now && !mute ? 'inviting' : ''}" data-key="record" data-act="play"
-      aria-label="${now ? 'Playing' : mute ? `${v.names[0]} plays the ${secs} second clip` : `Play the first ${secs} ${secs === 1 ? 'second' : 'seconds'}`}">
+      aria-label="${now ? 'Playing' : mute ? `${v.names[0]} plays the ${secs} second clip` : more ? `Play ${more} more seconds` : `Play the first ${secs} ${secs === 1 ? 'second' : 'seconds'}`}">
     ${disc({ stages: v.ladder.length, stage: r.stage, full: r.stage + (r.heard ? 1 : 0), playing: now })}
     <span class="label"><small>${now ? 'Listen' : state === 'starting' ? 'Cueing' : r.heard ? 'Again' : mute ? 'Next up' : 'Play'}</small>
-      ${now ? html`<b id="left">${now.left}</b>` : html`<b>${secs}s</b>`}</span>
+      ${now ? html`<b id="left">${now.left}</b>` : html`<b>${more ? '+' : ''}${more || secs}s</b>`}</span>
     ${arm}</button>`;
 }
 
@@ -655,7 +673,7 @@ const screens = {
           ${field('code', 'Have a code?', html`type="text" placeholder="ABCD" value="${app.code}" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" data-bind="code"`)}
           <button class="btn">Join</button></form>`}
       <details class="how"><summary>How to play</summary>
-        <p>A song plays for a few seconds. Name the title or the artist. If nobody gets it, a longer clip plays for fewer points.</p>
+        <p>A song plays for a few seconds. Name the title or the artist. If nobody gets it, the song plays on for fewer points. If you both pass, it is skipped.</p>
         <p>Then both of you guess the year. Close counts, and so do typos.</p></details>
     </div></main>`,
 
@@ -760,7 +778,7 @@ function setupScreen() {
         ${poolPanel(d)}</section>
       <section data-key="rounds"><h2>How many?</h2><div class="seg">${counts.map(n => html`<button type="button" data-act="rounds" data-n="${n}" aria-pressed="${yes(rounds === n)}"><b>${n}</b><small>songs</small></button>`)}</div></section>
       <section data-key="level"><h2>How hard?</h2><div class="seg">${Object.entries(LADDERS).map(([id, l]) => html`<button type="button" data-act="ladder" data-id="${id}" aria-pressed="${yes(d.ladder === id)}"><b>${id[0].toUpperCase() + id.slice(1)}</b><small>${l.join(' ')}s</small></button>`)}</div>
-        <p class="hint">Seconds you hear each time. Every clip starts at the beginning.</p></section>
+        <p class="hint">Seconds of the song you have heard in total. Each clip carries on where the last one stopped.</p></section>
       ${d.pool !== 'demo' && signedIn() && html`<section data-key="sound"><h2>Where does it play?</h2>${soundPicker()}</section>`}
     </div>
     <footer class="bar">${problem(app.error)}${!app.error && why && !sign && html`<p class="hint center">${why}</p>`}
@@ -837,12 +855,14 @@ const menuButton = html`<button class="round-btn menu" data-act="menu" aria-labe
 const upright = html`<p class="upright">Turn the phone upright</p>`;   // shown by the style sheet when it lies sideways
 function tableScreen(v) {
   const r = v.r, live = r.heard, next = v.ladder[r.stage + 1];
-  const half = p => html`<button class="half p${p} ${live ? 'live' : ''}" data-key="half${p}" data-act="buzz" data-p="${p}" ${!live && html`disabled`} aria-label="${v.names[p]}, buzz">
-    <span class="mid">${live ? html`<b class="shout">Buzz</b>` : html`<b class="ready">${r.stage ? 'Longer clip' : 'Get ready'}</b><small>${audio.starting ? 'Dropping the needle' : audio.warming ? 'Getting Spotify ready' : 'Tap the record to play'}</small>`}</span>
+  const out = p => live && !!r.passed?.[p];
+  const passer = p => live && html`<button class="giveup p${p}" data-key="giveup${p}" data-act="giveup" data-p="${p}" aria-label="${v.names[p]}, ${out(p) ? 'take back the pass' : 'pass'}">${out(p) ? 'Undo' : 'Pass'}</button>`;
+  const half = p => html`<button class="half p${p} ${live && !out(p) ? 'live' : ''}" data-key="half${p}" data-act="buzz" data-p="${p}" ${(!live || out(p)) && html`disabled`} aria-label="${v.names[p]}, buzz">
+    <span class="mid">${out(p) ? html`<b class="ready">Passed</b><small>Skips if ${v.names[1 - p]} passes too</small>` : live ? html`<b class="shout">Buzz</b>` : html`<b class="ready">${r.stage ? 'Play on' : 'Get ready'}</b><small>${audio.starting ? 'Dropping the needle' : audio.warming ? 'Getting Spotify ready' : 'Tap the record to play'}</small>`}</span>
     <span class="who"><span class="nick">${v.names[p]}</span>${tags(v, p)}<b data-score="${p}">${v.scores[p]}</b></span></button>`;
-  return html`<main class="table">${upright}${half(1)}${half(0)}
+  return html`<main class="table">${upright}${half(1)}${half(0)}${passer(1)}${passer(0)}
     <div class="deck">${menuButton}${recordFor(v)}
-      ${live ? html`<button class="more" data-act="more" aria-label="${next ? `Play more, ${next} seconds` : 'Skip to the year'}"><small>${next ? 'More' : 'Skip to'}</small><b>${next ? `${next}s` : 'Year'}</b></button>`
+      ${live ? html`<button class="more" data-act="more" aria-label="${next ? `Play on, up to ${next} seconds` : 'Skip to the year'}"><small>${next ? 'More' : 'Skip to'}</small><b>${next ? `+${next - v.ladder[r.stage]}s` : 'Year'}</b></button>`
         : html`<span class="count">${v.round + 1}<small>of ${v.total}</small></span>`}</div>
     ${trouble('play')}</main>`;
 }
@@ -1000,9 +1020,11 @@ const actions = {
     if (!v || v.phase !== 'listen' || audio.starting || audio.warming) return;
     if (app.role === 'guest' && !ownSound()) return toast(`${v.names[0]} plays the clip`);
     const at = { round: v.round, stage: v.r.stage };
-    playClip(v.clip, v.ladder[v.r.stage], () => { if (app.role !== 'guest') act(0, { type: 'heard', ...at }); });
+    const { from, secs } = nextClip(v);
+    playClip(v.clip, secs, { from, onstart: () => { if (app.role !== 'guest') act(0, { type: 'heard', ...at }); } });
   },
   buzz(el) { act(Number(el.dataset.p), { type: 'buzz' }); },
+  giveup(el) { act(Number(el.dataset.p), { type: 'giveup' }); },
   more() { if (act(0, { type: 'more' }) && app.v.phase === 'listen') actions.play(); },
   skip() { stopClip(); if (act(0, { type: 'skip' })) toast('Song skipped'); render(); },
   pass() { const v = app.v; act(v.phase === 'answer' ? v.r.turn : me(), { type: 'guess', title: '', artist: '' }); },

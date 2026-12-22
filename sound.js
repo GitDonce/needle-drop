@@ -259,7 +259,7 @@ export function demoPlayer() {
       echoBuffer();
     },
 
-    async play(clip, secs, { onstart, onend } = {}) {
+    async play(clip, secs, { onstart, onend, from = 0 } = {}) {
       if (current) cut(current);
       if (clip?.kind !== 'demo' || !Object.hasOwn(TUNES, clip.id)) throw new Error('That demo tune does not exist.');
       if (!(secs > 0)) throw new Error('That clip has no length.');
@@ -275,11 +275,11 @@ export function demoPlayer() {
         if (!run.live) return;
 
         const score = scoreOf(clip.id);
-        for (const n of score.notes) if (n.at < secs) n.pitches.forEach(stringBuffer);   // before the clock is read
+        for (const n of score.notes) if (n.at < from + secs) n.pitches.forEach(stringBuffer);   // before the clock is read
         run.bus = makeBus();
         const start = ctx.currentTime + LEAD, end = start + secs, lag = ctx.outputLatency || 0;
-        for (let pass = start; pass < end; pass += score.secs) for (const n of score.notes) {
-          if (pass + n.at < end) for (const pitch of n.pitches) strike(run.bus, pitch, pass + n.at, n.len, n.level);
+        for (let pass = start - from; pass < end; pass += score.secs) for (const n of score.notes) {
+          if (pass + n.at >= start - .001 && pass + n.at < end) for (const pitch of n.pitches) strike(run.bus, pitch, pass + n.at, n.len, n.level);
         }
         run.bus.out.gain.setValueAtTime(1, Math.max(start, end - FADE));
         run.bus.out.gain.linearRampToValueAtTime(0, end);

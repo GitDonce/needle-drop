@@ -11,7 +11,7 @@ const TITLES = [...new Set(SONGS.flatMap(s => titleForms(s.title)))];
 const ARTISTS = [...new Set(SONGS.flatMap(s => s.artists.map(norm)))];
 
 const freshRound = () => ({
-  stage: 0, heard: false, turn: null, tried: [], done: [false, false],
+  stage: 0, heard: false, turn: null, tried: [], passed: [false, false], done: [false, false],
   got: [{}, {}], years: [null, null], yearPts: [0, 0],
 });
 const floorDecade = y => Math.floor(y / 10) * 10;
@@ -33,7 +33,7 @@ const note = (S, what) => { S.last = { seq: ++S.seq, ...what }; };
 function advance(S) {
   const r = S.r;
   if (r.stage + 1 >= S.ladder.length || (complete(S, 0) && complete(S, 1))) { S.phase = 'year'; r.turn = null; return; }
-  r.stage++; r.heard = false; r.turn = null; r.tried = [];
+  r.stage++; r.heard = false; r.turn = null; r.tried = []; r.passed = [false, false];
   r.done = S.mode === 'duel' ? [complete(S, 0), complete(S, 1)] : [false, false];
   S.phase = 'listen';
 }
@@ -64,18 +64,32 @@ function nextSong(S) {
   S.round++; S.r = freshRound(); S.phase = 'listen';
 }
 
+// Both players passed on the same clip: on to the next song. Points already won for this one stay.
+function passSong(S) {
+  const t = S.tracks[S.round], title = showTitle(t.title), artist = t.artists.join(', ');
+  S.log[S.round] = { title, artist, year: t.year, pts: [0, 1].map(p => (S.r.got[p].title ?? 0) + (S.r.got[p].artist ?? 0)), skipped: true };
+  note(S, { type: 'skipped', title, artist });
+  nextSong(S);
+}
+
 // Applies one player's action. Returns false if it does not fit the current state (late or double taps).
 export function apply(S, p, a) {
   const r = S.r;
   if (a.round !== S.round || (a.stage !== undefined && a.stage !== r.stage)) return false;
   const shared = S.mode === 'shared';
+  r.passed ??= [false, false];   // a game saved before passing existed
   switch (a.type) {
     case 'heard':
       if (S.phase !== 'listen' || r.heard) return false;
       r.heard = true; return true;
     case 'buzz':
-      if (!shared || S.phase !== 'listen' || !r.heard) return false;
+      if (!shared || S.phase !== 'listen' || !r.heard || r.passed[p]) return false;
       S.phase = 'answer'; r.turn = p; note(S, { type: 'buzz', p }); return true;
+    case 'giveup':   // a second tap takes it back
+      if (!shared || S.phase !== 'listen' || !r.heard) return false;
+      r.passed[p] = !r.passed[p];
+      if (r.passed[0] && r.passed[1]) passSong(S);
+      return true;
     case 'more':
       if (!shared || S.phase !== 'listen' || !r.heard) return false;
       advance(S); return true;
@@ -83,8 +97,10 @@ export function apply(S, p, a) {
       if (shared) {
         if (S.phase !== 'answer' || r.turn !== p) return false;
         check(S, p, a); r.tried.push(p);
+        if (S.last.type === 'pass') r.passed[p] = true;
         if (complete(S, p)) S.phase = 'year', r.turn = null;
-        else if (!r.tried.includes(1 - p)) r.turn = 1 - p;   // the other player may steal what is left
+        else if (r.passed[0] && r.passed[1]) passSong(S);
+        else if (!r.tried.includes(1 - p) && !r.passed[1 - p]) r.turn = 1 - p;   // the other player may steal what is left
         else advance(S);
       } else {
         if (S.phase !== 'listen' || r.done[p]) return false;

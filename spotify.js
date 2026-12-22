@@ -366,8 +366,8 @@ export async function listDevices() {
     .map(d => ({ id: d.id, name: d.name, type: d.type, active: !!d.is_active }));
 }
 
-const playCommand = (deviceId, uri, opts) => api(`/me/player/play?device_id=${encodeURIComponent(deviceId)}`,
-  { method: 'PUT', body: { uris: [uri], position_ms: 0 }, ...opts });
+const playCommand = (deviceId, uri, { from = 0, ...opts } = {}) => api(`/me/player/play?device_id=${encodeURIComponent(deviceId)}`,
+  { method: 'PUT', body: { uris: [uri], position_ms: Math.round(from * 1000) }, ...opts });
 
 const within = (promise, ms, otherwise) => {
   let timer;
@@ -412,7 +412,7 @@ function makePlayer(how) {
     return first;
   }
 
-  async function start(mine, uri, secs, { onstart, onend }) {
+  async function start(mine, uri, secs, { onstart, onend, from = 0 }) {
     const alive = () => gen === mine;
     await how.prepare();
     let sentAt = 0;
@@ -424,7 +424,7 @@ function makePlayer(how) {
       abort = control;
       dirty = true; riskUntil = Infinity; sentAt = Date.now(); how.loud?.(true);
       try {
-        const sent = how.send(uri, { signal: control.signal, alive }).then(() => true);
+        const sent = how.send(uri, { signal: control.signal, alive, from }).then(() => true);
         if (!await within(sent, how.limit)) { control.abort(); throw oops(how.failed); }
         riskUntil = Date.now() + 4000;
       } catch (err) {
@@ -450,7 +450,7 @@ function makePlayer(how) {
     riskUntil = 0;
     last = { asked: uri, actual: state.uri };
     remember(uri);
-    const played = state.position + (Date.now() - asked) / 2;
+    const played = state.position - from * 1000 + (Date.now() - asked) / 2;
     timer = setTimeout(async () => {
       await hush(mine);
       if (alive()) onend?.();
@@ -458,10 +458,10 @@ function makePlayer(how) {
     onstart?.();
 
     function hasBegun(s, before, elapsed) {
-      const fromZero = s.position <= elapsed + 500;
+      const past = s.position - from * 1000, onTime = past <= elapsed + 500 && past >= -1000;
       const ours = s.uri === uri || s.from === uri || (last?.asked === uri && last.actual === s.uri);
-      if (!ours) return fromZero && s.uri !== last?.asked && s.uri !== last?.actual;
-      return fromZero || (before?.playing && before.uri === s.uri && s.position > before.position);
+      if (!ours) return onTime && s.uri !== last?.asked && s.uri !== last?.actual;
+      return onTime || (before?.playing && before.uri === s.uri && s.position > before.position);
     }
   }
 
