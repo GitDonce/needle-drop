@@ -245,7 +245,7 @@ section > .btn.small { margin: 10px 0; }
 .paper .row { gap: 8px; } .paper .row .btn { padding: 8px 10px; min-height: 50px; } .paper .row .lock { flex: 1.7; }
 .speak { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .speak.ask { background: var(--yellow); color: var(--ink); }
-.lock.soon { background: linear-gradient(90deg, #c23a1e 50%, var(--ink) 50%) 100% 0 / 200% 100%; animation: fill 1.7s linear both; }
+.lock.soon { background: linear-gradient(90deg, #c23a1e 50%, var(--ink) 50%) 100% 0 / 200% 100%; animation: fill 2.5s linear both; }
 @keyframes fill { to { background-position: 0 0; } }
 .answer.own { height: auto; min-height: 100dvh; } .answer.own header { flex: none; }
 .found { border-radius: 12px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; font-weight: 500; animation: shout .4s var(--pop); }
@@ -287,6 +287,17 @@ section > .btn.small { margin: 10px 0; }
 .duel form { display: grid; gap: 10px; }
 .duel .btn { min-height: 52px; }
 .rival { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-radius: 10px; padding: 6px 8px 6px 12px; min-height: 38px; font-size: 14px; font-weight: 500; }
+/* throwing an answer away */
+.slot { position: relative; } .slot:has(.wipe) input { padding-right: 46px; }
+.wipe { position: absolute; right: 1px; bottom: 1px; width: 44px; height: 44px; display: grid; place-items: center; }
+.clear { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 18px; background: #c23a1e; color: #fff; }
+.ideas .clear { min-height: 45px; height: 45px; }
+/* two phones: suggestions and what the microphone heard */
+.duel form .field { display: grid; grid-template-columns: 54px 1fr; align-items: center; } .duel form .field span { margin: 0; } .duel form .field input { height: 46px; }
+.duel form.on-title #g-title:not(:focus), .duel form.on-artist #g-artist:not(:focus) { box-shadow: 0 0 0 3px var(--yellow); }
+.ideas { height: 45px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; align-items: center; } .ideas p { text-align: center; color: var(--soft); font-size: 15px; }
+.duel form .row .btn { padding: 8px 10px; } .duel form .row .lock { flex: 1.5; }
+.rival.hurry b { font: 400 20px/1 var(--display); background: var(--ink); color: var(--yellow); border-radius: 8px; padding: 5px 9px; min-width: 40px; text-align: center; } .rival.hurry b.late { background: #c23a1e; color: #fff; }
 .waiting-card { background: var(--mist); border-radius: 16px; padding: 34px 16px; text-align: center; animation: slide .3s; }
 .waiting-card b { font: 400 24px/1.2 var(--display); } .waiting-card p { animation: wait 1.8s ease-in-out infinite; }
 
@@ -374,7 +385,7 @@ section > .btn.small { margin: 10px 0; }
   .stage:not(.tall) { min-height: 0; padding: 8px 16px; }
   .stage:not(.tall) .record { width: 96px; min-width: 0; }
   .stage:not(.tall) .label b { font-size: 14px; } .stage:not(.tall) .label small { display: none; }
-  .rival, .stage:not(.tall) ~ .sheet .hint { display: none; }
+  .rival:not(.hurry), .stage:not(.tall) ~ .sheet .hint { display: none; }
   .scorebar:has(+ .stage:not(.tall)) { display: none; }
 }
 @media (max-height: 700px) {

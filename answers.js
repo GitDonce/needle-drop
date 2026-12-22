@@ -1,5 +1,5 @@
 // Help with answering: suggestions while typing, and making sense of what was said. No browser APIs except in listen().
-import { norm, near, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612221929-b0607f';
+import { norm, near, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612221950-aa7e69';
 
 const squeeze = s => s.replace(/ /g, '');
 
@@ -58,7 +58,7 @@ export const saysPass = heard => /^(i )?(pass|skip|skip it|dont know|i dont know
 // Turns "I think it's Halo by Beyonce" into { title, artist }. `heard` holds the ways the phone understood it, likeliest
 // first. Null when no known song or artist was in it.
 export function understand(heard, catalogue, track, open = ['title', 'artist']) {
-  const right = {
+  const right = track && {                                 // unknown on the guest's phone
     title: { show: showTitle(track.title), ok: part => titleOk(part, track.title) },
     artist: { show: track.artists[0], ok: part => artistOk(part, track.artists) },
   };
@@ -66,7 +66,7 @@ export function understand(heard, catalogue, track, open = ['title', 'artist']) 
   const seen = new Map(), look = (kind, part) => {
     if (!open.includes(kind)) return null;
     const key = `${kind}|${part}`;
-    if (!seen.has(key)) seen.set(key, match(part, catalogue[kind], right[kind]));
+    if (!seen.has(key)) seen.set(key, match(part, catalogue[kind], right?.[kind]));
     return seen.get(key);
   };
   heard.slice(0, 5).forEach((line, nth) => {
