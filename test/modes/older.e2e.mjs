@@ -45,7 +45,7 @@ export default function ({ test, assert, startMode, PHONE, TALL }) {
       await phone.see('.over.p0'); await phone.look('older over');
       S = await phone.game();
       assert.deepEqual(S.scores, [6, 0]); assert.equal(S.win, 0); assert.equal(S.why, 'lives');
-      assert.match(await phone.text('.older-why'), /Bo ran out of lives/);
+      assert.match(await phone.text('.older-why'), /Bo ran out of lives\. Ann is still standing/);
       await phone.press('[data-act="start"]'); await phone.see('.table.older');
       assert.equal((await phone.game()).round, 0, 'Play again starts a new game');
       await phone.page.close();
@@ -64,6 +64,19 @@ export default function ({ test, assert, startMode, PHONE, TALL }) {
     // Both pass: the song is skipped, nobody loses anything, and the card stays.
     const card = (await phone.game()).card;
     await phone.press('[data-m="pass"][data-p="0"]'); await phone.see('.half.p0 [data-m="pass"]'); await phone.look('older one passed');
+    // A double tap on Pass is one pass: it does not land on Undo and take itself back.
+    await phone.wait(500); await phone.press('[data-m="pass"][data-p="0"]'); await phone.see('.older-pick[data-p="0"]');
+    await phone.twice('.half.p0 [data-m="pass"]', 120); await phone.wait(300);
+    assert.deepEqual((await phone.game()).passed, [true, false]);
+    // Bo answers instead of passing too: the song is played, Ann's pass is off and she is asked again. Nothing hangs.
+    assert.match(await phone.text('.half.p1 .older-ask'), /Ann passed/);
+    await pick(phone, 1, 'older'); await phone.see('.half.p1 .locked'); await phone.see('.older-pick[data-p="0"]');
+    let T = await phone.game(); assert.deepEqual([T.phase, T.picks, T.passed], ['listen', [null, 'older'], [false, false]]);
+    assert.match(await phone.text('.half.p0 .older-ask'), /Bo is locked/);
+    assert.ok(!await phone.has('.half.p0 [data-m="pass"]') && !await phone.has('.half.p1 [data-m="pass"]'), 'no passing once somebody has answered');
+    await phone.look('older pass turned down');
+    await phone.wait(500); await phone.press('[data-m="change"][data-p="1"]'); await phone.see('.older-pick[data-p="1"]');
+    await phone.press('[data-m="pass"][data-p="0"]'); await phone.see('.half.p0 .ready');
     await phone.press('[data-m="pass"][data-p="1"]'); await phone.see('.older-stamp.skip'); await phone.look('older skipped');
     let S = await phone.game();
     assert.equal(S.log[0].note, 'skipped'); assert.deepEqual(S.lives, [3, 3]);

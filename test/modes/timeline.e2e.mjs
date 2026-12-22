@@ -97,6 +97,14 @@ export default function ({ test, assert, startMode, PHONE, TALL, showTitle }) {
     assert.equal(await phone.text('.answer-text h1'), showTitle((await phone.game()).tracks[3].title));
     // The record stops the song and plays it again.
     await next(phone); await facing(phone, 0); await listen(phone); await phone.see('.record.playing');
+    // The second tap of a double tap does not stop it again: the song goes on.
+    await phone.wait(800); await phone.press('.record'); await phone.see('.record:not(.playing):not(.starting)'); await phone.wait(300);
+    for (const gap of [150, 350]) {
+      await phone.twice('.record', gap); await phone.wait(500);
+      assert.ok(await phone.has('.record.playing'), `still playing after a double tap ${gap} ms apart`);
+      await phone.wait(400); await phone.press('.record'); await phone.see('.record:not(.playing):not(.starting)'); await phone.wait(300);
+    }
+    await phone.press('.record'); await phone.see('.record.playing'); await phone.wait(800);
     await phone.press('.record'); await phone.see('.record:not(.playing):not(.starting)');
     await phone.press('.record'); await phone.see('.record.playing');
     // A reload between the tap and the verdict: the song is judged all the same.

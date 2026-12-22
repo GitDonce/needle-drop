@@ -310,7 +310,7 @@ function stopVoice() {
   Object.assign(voice, { state: 'off', text: '', stop: null, asking: 0 });
 }
 // True while this phone is typing or saying an answer.
-const answering = () => { const v = app.v; return app.screen === 'game' && (v?.phase === 'answer' || (v?.mode === 'duel' && v.phase === 'listen' && !v.r.done[me()])); };
+const answering = () => { const v = app.v; if (app.G) return !!$('#g-any'); return app.screen === 'game' && (v?.phase === 'answer' || (v?.mode === 'duel' && v.phase === 'listen' && !v.r.done[me()])); };
 const inputs = () => partsOf(app.v).map(part => [part, $(`#g-${part}`)]).filter(([, el]) => el);
 const emptyParts = () => inputs().filter(([, el]) => !el.value.trim()).map(([part]) => part);
 
@@ -330,7 +330,8 @@ function startVoice() {
   });
 }
 function fillFrom(ways) {
-  const t = app.S?.tracks[app.S.round], open = emptyParts(), got = understand(ways, catalogue(), t && { ...t, artists: secondNames(t) }, open);
+  const S = app.G?.S ?? app.S, t = S?.tracks[S.round], open = emptyParts(), got = understand(ways, catalogue(), t && { ...t, artists: secondNames(t) }, app.G ? ['title', 'artist'] : open);
+  if (got && app.G) got.any = got.title || got.artist;
   for (const part of open) if (got?.[part]) $(`#g-${part}`).value = got[part];
   return got;
 }
@@ -355,10 +356,11 @@ function lockSoon() {
 }
 
 let animeShelf = null, shelf = { S: null, list: null };
+const withAny = list => ({ ...list, any: [...list.title, ...list.artist] });
 function catalogue() {
-  if (app.v?.anime) return animeShelf ??= { title: makeCatalogue(ANIME).title, artist: ANIME.reduce((list, { anime }) => list.some(x => x.show === anime[0]) ? list : [...list, { show: anime[0], forms: [...new Set(anime.map(norm))] }], []) };
-  const S = app.S ?? app.names;
-  if (!shelf.list || shelf.S !== S) shelf = { S, list: makeCatalogue([...SONGS, ...GENRES.flatMap(g => g.songs), ...spotify.knownSongs(), ...(app.S?.tracks ?? app.names ?? [])]) };
+  if (app.G ? themed() : app.v?.anime) return animeShelf ??= withAny({ title: makeCatalogue(ANIME).title, artist: ANIME.reduce((list, { anime }) => list.some(x => x.show === anime[0]) ? list : [...list, { show: anime[0], forms: [...new Set(anime.map(norm))] }], []) });
+  const S = app.G?.S ?? app.S ?? app.names;
+  if (!shelf.list || shelf.S !== S) shelf = { S, list: withAny(makeCatalogue([...SONGS, ...GENRES.flatMap(g => g.songs), ...spotify.knownSongs(), ...(S?.tracks ?? app.names ?? [])])) };
   return shelf.list;
 }
 function edit(change) {
@@ -387,7 +389,8 @@ function settle(ms) {
 }
 
 // For an anime song the second answer is the show, and it is asked first.
-const partsOf = v => v?.anime ? ['artist', 'title'] : ['title', 'artist'];
+// A game in modes/ asks for one thing: the title or the artist, whichever they know.
+const partsOf = v => app.G ? ['any'] : v?.anime ? ['artist', 'title'] : ['title', 'artist'];
 const partName = part => part === 'title' ? 'Title' : app.v?.anime ? 'Anime' : 'Artist';
 function celebrate(v, old) {
   const { type, p, hits, pts } = v.last, mine = me() === null || p === me(), name = v.names[p];
@@ -457,6 +460,7 @@ const ANSWER_MS = 13_000;
 const secondsLeft = () => clamp(Math.ceil(((ui.deadline?.at ?? 0) - Date.now()) / 1000), 0, ANSWER_MS / 1000);
 
 function submitGuess() {
+  if (app.G) return $('form[data-typing]')?.requestSubmit();
   const v = app.v, p = v.phase === 'answer' ? v.r.turn : me();
   act(p, { type: 'guess', title: $('#g-title')?.value ?? '', artist: $('#g-artist')?.value ?? '' });
 }
@@ -1352,7 +1356,7 @@ function contextFor(p) {
       let ok = false;
       try { ok = mode.apply(G.S, player, action); } catch (e) { console.error('Uncaught in the game', e); }
       if (!ok) return false;
-      if (sceneOf(mode, G.S) !== before) { settle(450); scrollTo(0, 0); }
+      if (sceneOf(mode, G.S) !== before) { stopVoice(); ui.ownKeys = ui.digits = false; settle(450); scrollTo(0, 0); }
       save(); render(); topUp(); lookUpYears();
       if (G.S.phase === 'reveal' && was !== `${G.S.round} reveal` && autoOn()) { const { round } = G.S; ctx.after(700, () => { if (G.S.phase === 'reveal' && G.S.round === round && !document.hidden && !audio.starting) ctx.chorus(round); }); }
       if (G.S.phase !== 'over') knowChorus(G.S);
@@ -1419,6 +1423,10 @@ function contextFor(p) {
       return true;
     },
 
+    // For parts.typing: what is in the field now, with the words the microphone was still hearing.
+    typed() { if (voice.state === 'on' && voice.text) fillFrom([voice.text]); return $('#g-any')?.value.trim() ?? ''; },
+    // True while the phone asks whether the microphone may be used: a clock should wait.
+    get asking() { return !!voice.asking && Date.now() - voice.asking < 20_000; },
     // The best score ever on this phone: best('team') reads it, best('team', 340) raises it.
     best(key, score = 0) {
       const all = device.get('best') ?? {}, now = Math.max(all[key] ?? 0, score);
@@ -1468,6 +1476,27 @@ function partsFor(ctx, p) {
         ${year && html`<b class="year-big">${track.year}</b>`}</div>`;
     },
     fixYear: index => p.mode.setYear && html`<div class="fix" role="group" aria-label="Correct the year"><button data-act="fixyear" data-i="${index}" data-n="-1" aria-label="One year earlier">-</button><span>Wrong year?</span><button data-act="fixyear" data-i="${index}" data-n="1" aria-label="One year later">+</button></div>`,
+    // The whole screen for typing or saying one answer, turned to player `p`: keys, suggestions, Speak, Clear.
+    // The game's action `answer` runs when it is locked in and reads ctx.typed(); `giveup` is the way out.
+    typing({ p: who, above, lock, hint = 'The song or the artist', left, clock }) {
+      ui.field = 'any';
+      const typed = $('#g-any')?.value ?? '', picks = ['off', 'blocked', 'silent'].includes(voice.state) ? suggest(typed, catalogue().any) : [];
+      const status = {
+        on: html`<b>${voice.text || 'Listening'}</b><small>${hint}</small>`,
+        lock: html`<b>Locking it in</b><small>Wrong? Clear it</small>`,
+        blocked: html`<b>The microphone is off</b><small>Tap Speak and allow it, or type</small>`,
+        silent: html`<b>Did not catch that</b><small>Tap Speak to try again, or type</small>`,
+        unsure: html`<b>Is that right?</b><small>Fix it, speak again or lock it in</small>`,
+        off: typed ? '' : html`<b>${canListen() ? 'Tap Speak and say it' : 'Type a few letters'}</b><small>${hint}</small>`,
+      }[voice.state];
+      return html`<main class="answer p${who} ${ui.ownKeys ? 'own' : ''}" data-key="typing${ctx.state.round}">
+        <header><div><p>${above}</p><h1>${ctx.names[who]}</h1></div><span id="${clock}" class="clock ${left <= 5 ? 'late' : ''}" role="timer" aria-label="Seconds left">${left}</span></header>
+        <form class="paper on-any" data-m="answer" data-typing data-key="form" autocomplete="off">
+          <div class="slot" data-key="slot">${field('g-any', 'Name it', guessInput('go', !ui.ownKeys))}${typed && html`<button type="button" class="wipe" data-key="wipe" data-act="wipe" data-part="any" aria-label="Clear it">${cross}</button>`}</div>
+          <div class="helper ${voice.state}" data-key="helper">${picks.length ? picks.map(name => html`<button type="button" class="pick" data-key="pick-${name}" data-act="pick" data-name="${name}"><span>${name}</span></button>`) : html`<div class="status" role="status">${voice.state === 'on' && html`<i class="ear">${mic}</i>`}<span>${status}</span>${clearAll()}</div>`}</div>
+          ${!ui.ownKeys && keyboard()}
+          <div class="row"><button type="button" class="btn plain" data-key="pass" data-m="giveup">No idea</button>${canListen() && html`<button type="button" class="btn plain speak ${voice.state === 'off' && !typed ? 'ask' : ''}" data-key="speak" data-act="speak" ${voice.state === 'on' && html`disabled`}>${mic}Speak</button>`}<button class="btn lock ${voice.state === 'lock' ? 'soon' : ''}" data-key="lock">${lock}</button></div></form></main>`;
+    },
     // The whole end screen. win is 0, 1 or -1 for a tie; songs are { title, artist, year, note, marks: [a, b] }.
     over({ win, scores, songs = [], heading = 'The songs', extra = '' }) {
       const names = ctx.names;
@@ -1606,7 +1635,7 @@ const actions = {
   giveup(el) { act(Number(el.dataset.p), { type: 'giveup' }); },
   more() { if (act(0, { type: 'more' }) && app.v.phase === 'listen') actions.play(); },
   skip() { stopClip(); if (act(0, { type: 'skip' })) toast('Song skipped'); render(); },
-  pass() { const v = app.v; act(v.phase === 'answer' ? v.r.turn : me(), { type: 'guess', title: '', artist: '' }); },
+  pass() { const v = app.v; if (app.G) return $('.answer [data-m="giveup"]')?.click(); act(v.phase === 'answer' ? v.r.turn : me(), { type: 'guess', title: '', artist: '' }); },
   dial(el) { turnDial(Number(el.dataset.p), Number(el.dataset.n)); },
   year(el) { const p = Number(el.dataset.p); act(p, { type: 'year', year: ui.dial.years[p] }); buzzPhone(25); },
   fix(el) { act(0, { type: 'fixYear', year: app.v.track.year + Number(el.dataset.n) }); },
@@ -1645,7 +1674,7 @@ document.addEventListener('click', e => {
 document.addEventListener('mousedown', e => { if (e.target.closest('[data-char], .pick, .wipe')) e.preventDefault(); });
 document.addEventListener('click', e => { const key = e.detail === 0 && e.target.closest('[data-char]'); if (key) pressKey(key.dataset.char); });
 document.addEventListener('focusin', e => {
-  if (app.screen !== 'game' || !['g-title', 'g-artist'].includes(e.target.id)) return;
+  if (!['game', 'play'].includes(app.screen) || !['g-title', 'g-artist', 'g-any'].includes(e.target.id)) return;
   ui.field = e.target.id.slice(2);
   if (voice.state !== 'off') stopVoice();
   render();
@@ -1692,7 +1721,7 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('input', e => {
   const { bind } = e.target.dataset, value = e.target.value;
-  if (app.screen === 'game' && ['g-title', 'g-artist'].includes(e.target.id)) { if (voice.state !== 'off') stopVoice(); render(); }
+  if (['game', 'play'].includes(app.screen) && ['g-title', 'g-artist', 'g-any'].includes(e.target.id)) { if (voice.state !== 'off') stopVoice(); render(); }
   if (bind === 'name') { app.name = value; device.set('name', value.trim()); save(); }
   if (bind === 'name0' || bind === 'name1') { app.draft.names[Number(bind.at(-1))] = value; if (bind === 'name0') { app.name = value; device.set('name', value.trim()); } save(); render(); }
   if (bind === 'code') { app.code = e.target.value = value.toUpperCase().replace(/[^A-Z]/g, ''); if (app.screen === 'join') render(); }

@@ -1,9 +1,11 @@
 // Browser tests of Bid. Run only these with: ONLY="game bid:" node test/e2e.mjs
 export default function ({ test, assert, startMode, PHONE, TALL, showTitle, typo, heardClips, signIn }) {
   const POINTS = { 10: 1, 7: 2, 5: 3, 3: 4, 2: 5, 1: 6 };
-  const rung = secs => `.bid-rung[data-secs="${secs}"] .bid-end:not(:disabled)`;
+  // A rung has two ends, one for each player. Only the end of the player whose turn it is can be tapped.
+  const whole = secs => `.bid-rung[data-secs="${secs}"]`, rung = secs => `${whole(secs)} .bid-end:not(:disabled)`;
   const calm = async phone => { await phone.gone('.flash'); await phone.gone('#app.settling'); };
-  const bid = async (phone, secs) => { await calm(phone); await phone.press(rung(secs)); await phone.see(`${rung(secs)}.is-bid`); };
+  const bid = async (phone, secs) => { await calm(phone); await phone.press(rung(secs)); await phone.see(`${whole(secs)}.is-bid`); };
+  const tapAt = async (phone, sel) => { const b = await phone.page.locator(sel).first().boundingBox(); await phone.page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
   // Nothing of the song on the table may be in the page before the reveal.
   const secret = async phone => {
     const S = await phone.game(), t = S.tracks[S.round], page = (await phone.page.content()).toLowerCase().replaceAll(`${S.decade}s`, '');   // the decade is the clue
@@ -13,12 +15,12 @@ export default function ({ test, assert, startMode, PHONE, TALL, showTitle, typo
   const prove = async (phone, text, { early = false } = {}) => {
     await calm(phone); await phone.press('.bid-prove'); await phone.see('.bid-listen');
     if (early) { await phone.see('.bid-have'); await phone.press('.bid-have'); }
-    await phone.see('#bid-guess');
+    await phone.see('#g-any');
     const S = await phone.game(), t = S.tracks[S.round];
-    await phone.type('#bid-guess', typeof text === 'function' ? text(t) : text);
+    await phone.type('#g-any', typeof text === 'function' ? text(t) : text);
     return t;
   };
-  const lock = async phone => { await phone.press('.paper .btn.big'); await phone.see('.bid-reveal'); };
+  const lock = async phone => { await phone.press('.lock'); await phone.see('.bid-reveal'); };
 
   test('game bid: a whole game with bids, a dare, a miss, a skip, reloads and play again', { clientId: '' }, async world => {
     const phone = await startMode(world, 'bid', { options: { goal: 10 } });
@@ -30,31 +32,39 @@ export default function ({ test, assert, startMode, PHONE, TALL, showTitle, typo
     await secret(phone); await phone.look('bid-open');
     assert.ok(!await phone.has('.bid-prove'), 'nothing to prove before a bid');
     assert.equal(await phone.page.locator('.bid-rung.is-open').count(), 6);
+    // The other player taps the end that is printed for them, also twice: that is no bid, and certainly not one for the player whose turn it is.
+    assert.equal(await phone.page.locator(`.bid-end[data-p="${first}"]:not(:disabled)`).count(), 6); assert.equal(await phone.page.locator(`.bid-end[data-p="${second}"]:not(:disabled)`).count(), 0);
+    await tapAt(phone, `${whole(1)} .bid-end[data-p="${second}"]`); await phone.wait(250); await tapAt(phone, `${whole(3)} .bid-end[data-p="${second}"]`); await phone.wait(250);
+    S = await phone.game(); assert.deepEqual([S.bid, S.bidder, S.turn], [null, null, first], 'nobody can bid for the other player');
 
     // Song 1: three bids, then the dare is called and met with a typo.
     await bid(phone, 7); S = await phone.game();
     assert.deepEqual([S.bid, S.bidder, S.turn], [7, first, second]);
     assert.ok(await phone.page.locator(`.half.p${second} .bid-prove`).count(), 'the other player may say Prove it');
-    assert.ok(await phone.page.locator(rung(10)).isDisabled() && await phone.page.locator(rung(7)).isDisabled());
+    assert.equal(await phone.page.locator(`${rung(10)}, ${rung(7)}`).count(), 0, 'the rungs above the bid are gone');
+    assert.equal(await phone.page.locator(`.bid-end[data-p="${first}"]:not(:disabled)`).count(), 0, 'the bidder has to wait now');
     await phone.look('bid-first');
     await calm(phone); await phone.twice(rung(3));                     // a double tap is one bid, not one for each player
     S = await phone.game(); assert.deepEqual([S.bid, S.bidder], [3, second]);
-    await phone.page.reload(); await phone.see(`${rung(3)}.is-bid`);    // a reload in the middle of the bidding
+    await phone.page.reload(); await phone.see(`${whole(3)}.is-bid`);   // a reload in the middle of the bidding
     await bid(phone, 2); await secret(phone); await phone.look('bid-low');
     await calm(phone); await phone.press('.bid-prove'); await phone.see('.bid-listen'); await secret(phone);
     await phone.see('.record.playing'); await phone.look('bid-listen');
-    await phone.see('#bid-guess'); await phone.wait(350); await secret(phone); await phone.look('bid-answer');
+    await phone.see('#g-any');
+    const clock = Number(await phone.text('#bid-clock')); assert.ok(clock > 9 && clock <= 13, `13 seconds to answer, the clock says ${clock}`);
+    await phone.wait(350); await secret(phone); await phone.look('bid-answer');
     const clips = await phone.page.evaluate(() => JSON.parse(sessionStorage.getItem('nd-session')).G.S.heard);
     assert.equal(clips, true);
     S = await phone.game(); const t0 = S.tracks[0];
-    await phone.page.reload(); await phone.see('#bid-guess');           // the clock survives a reload, the typing starts again
+    await phone.page.reload(); await phone.see('#g-any');           // the clock survives a reload, the typing starts again
     assert.ok(Number(await phone.text('#bid-clock')) >= 8);
-    await phone.type('#bid-guess', typo(showTitle(t0.title))); await lock(phone);
+    await phone.type('#g-any', typo(showTitle(t0.title))); await lock(phone);
     S = await phone.game();
     assert.equal(S.last.kind, 'hit'); assert.equal(S.scores[first], 5); assert.equal(S.scores[second], 0);
     assert.equal(await phone.text('.answer-text h1'), showTitle(t0.title));
     await phone.see('.flash.hit'); await phone.wait(1400); await phone.look('bid-hit');
     assert.match(await phone.text('.bid-line'), /named it in 2s/);
+    assert.equal(await phone.has('.bid-reveal .bar .hint'), first === 1, 'the far player is told to lay the phone back');
 
     // Song 2: the other player opens, both pass, nobody scores.
     await calm(phone); await phone.press('[data-m="next"]'); await phone.see('.table.bid .bid-clue b');
@@ -98,12 +108,12 @@ export default function ({ test, assert, startMode, PHONE, TALL, showTitle, typo
     await calm(phone); await phone.press('.bid-prove');
     const began = Date.now();
     await phone.see('.record.playing'); await phone.look('tall-listen');
-    await phone.see('#bid-guess');
+    await phone.see('#g-any');
     const took = (Date.now() - began) / 1000;
     assert.ok(took > 2.6 && took < 5.5, `a 3 second dare took ${took}s`);
     await phone.wait(350); await phone.look('tall-answer');
     let S = await phone.game();
-    await phone.type('#bid-guess', S.tracks[0].artists[0]); await phone.page.keyboard.press('Enter');
+    await phone.type('#g-any', S.tracks[0].artists[0]); await phone.page.keyboard.press('Enter');
     await phone.see('.bid-reveal'); await phone.wait(1400); await phone.look('tall-reveal');
     S = await phone.game(); assert.equal(S.last.by, 'artist'); assert.equal(S.scores[S.last.bidder], POINTS[3]);
     // "Wrong year?" only corrects the year.
@@ -126,15 +136,16 @@ export default function ({ test, assert, startMode, PHONE, TALL, showTitle, typo
     assert.equal(await phone.text('.bid-clue b'), `${Math.floor(t.year / 10) * 10}s`); assert.match(await phone.text('.bid-clue'), /Big hits/);
     await secret(phone); await phone.look('spotify-open');
     await bid(phone, 3);
-    await calm(phone); await phone.press('.bid-prove'); await phone.see('#bid-guess');
-    await phone.type('#bid-guess', typo(showTitle(t.title))); await lock(phone);
+    await calm(phone); await phone.press('.bid-prove'); await phone.see('#g-any');
+    await phone.page.evaluate(() => localStorage.setItem('nd-auto', 'true'));      // the other tests play everything by hand
+    await phone.type('#g-any', typo(showTitle(t.title))); await lock(phone);
     const log = await heardClips(phone), start = log.findIndex(e => e.start === t.clip.uri), stopped = log.slice(start + 1).find(e => e.pausedAt)?.pausedAt / 1000;
     assert.ok(start >= 0 && Math.abs(stopped - 3) < .45, `the 3 second clip stopped at ${stopped}s`);
     S = await phone.game(); assert.equal(S.last.kind, 'hit');
     await phone.wait(1400); await phone.look('spotify-reveal');
-    // The same tap let the song go on from where it was cut.
+    // Then the chorus plays by itself.
     await phone.until(uri => window.__sdk.log.filter(e => e.start === uri).length > 1, t.clip.uri);
     const again = (await heardClips(phone)).filter(e => e.start === t.clip.uri).at(-1);
-    assert.ok(Math.abs(again.from / 1000 - 3) < .5, `the song went on at ${again.from / 1000}s`);
+    assert.ok(again.from / 1000 > 10, `the chorus starts at ${again.from / 1000}s`);
   });
 }

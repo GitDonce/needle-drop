@@ -59,7 +59,6 @@
 .deck .bid-rungchip { box-shadow: 0 0 0 3px var(--ink); min-width: 56px; }
 
 /* typing */
-.bid-answer .field span { font-size: 15px; }
 
 /* the answer */
 .bid-line { display: grid; gap: 1px; padding: 9px 12px; border-radius: 12px; background: var(--mist); }

@@ -24,7 +24,7 @@ export const GAMES = [
       ${[[12, '1969'], [112, '2004']].map(([x, y]) => html`<rect x="${x}" y="34" width="36" height="42" rx="5" fill="#fff"/>${year(x + 18, 60, y, 11)}`)}
       <g transform="rotate(-8 80 34)"><rect x="60" y="8" width="40" height="46" rx="5" fill="${YELLOW}" stroke="${INK}" stroke-width="3"/>${year(80, 38, '?', 22)}</g>`) },
   { id: 'bid', name: 'Bid', line: 'Dare to name it in fewer seconds, then prove it',
-    how: 'You both see the decade, then take turns daring lower, from 10 seconds to 1, each on your own end of the ladder. When the other says Prove it, you hear exactly that much and type the title or the artist. A miss gives them the points.',
+    how: 'You both see the decade, then take turns daring lower, from 10 seconds to 1, each on your own end of the ladder. When the other says Prove it, you hear exactly that much and name the song or the artist. A miss gives them the points.',
     art: picture(INK, html`${[['10', 124, '#fff'], ['7', 96, '#fff'], ['5', 70, '#fff'], ['3', 46, YELLOW]].map(([n, w, fill], i) => html`
       <rect x="${80 - w / 2}" y="${6 + i * 19}" width="${w}" height="15" rx="4" fill="${fill}"/>${year(80, 18.5 + i * 19, `${n}s`, 11)}`)}`) },
   { id: 'quick', name: 'Quick pick', line: 'Four titles, one song. The first right tap pulls the rope',

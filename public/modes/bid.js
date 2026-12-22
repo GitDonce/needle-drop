@@ -1,5 +1,5 @@
 // Bid: name that tune. Both see a clue, then dare each other down a ladder of seconds: "I can name it in 5".
-// Whoever is told "Prove it" hears exactly that long and types the title or the artist.
+// Whoever is told "Prove it" hears exactly that long and says or types the title or the artist.
 // Right: the points of that rung. Wrong: the other player takes them. CONTRACT.md has the rules for this file.
 import { norm, titleOk, artistOk, showTitle } from '../match.js';
 
@@ -7,8 +7,7 @@ import { norm, titleOk, artistOk, showTitle } from '../match.js';
 
 export const LADDER = [10, 7, 5, 3, 2, 1];                    // seconds, top rung first
 export const POINTS = { 10: 1, 7: 2, 5: 3, 3: 4, 2: 5, 1: 6 };   // the shorter the dare, the more it is worth
-export const TYPING = 25;                                     // seconds to type the answer
-export const TURNING = 5;                                     // more for the far player, who has to pick the phone up and turn it first
+export const TYPING = 13;                                     // seconds to say or type the answer
 
 export const options = [
   { key: 'goal', title: 'First to?', default: 15, hint: 'Naming it after 10 seconds gives 1 point, after 1 second 6.',
@@ -157,15 +156,8 @@ function listenScreen(ctx) {
 }
 
 function answerScreen(ctx) {
-  const { html, parts, state: S, names } = ctx, b = S.bidder, left = secondsLeft(ctx);
-  return html`<main class="answer p${b} bid-answer" data-key="bid-answer${S.round}">
-    <header><div><p>${b ? 'Pass the phone to' : 'Type it,'}</p><h1>${names[b]}</h1></div>
-      <span id="bid-clock" class="clock ${left <= 5 ? 'late' : ''}" role="timer" aria-label="Seconds left">${left}</span></header>
-    <form class="paper" data-m="answer" data-key="form" autocomplete="off">
-      ${parts.field('bid-guess', `You heard ${S.bid}s. What was it?`, html`${parts.guessAttrs('go')} placeholder="${S.tracks[S.round].anime ? 'Song or anime' : 'Title or artist'}"`)}
-      <button class="btn big">Lock it in for +${POINTS[S.bid]}</button>
-      <p class="hint center">Typos are fine. A miss gives ${names[1 - b]} the ${POINTS[S.bid]}.</p></form>
-    <button class="btn plain ghost" data-m="giveup">No idea</button><div class="record under" aria-hidden="true">${parts.disc({})}</div></main>`;
+  const { parts, state: S } = ctx, points = POINTS[S.bid];
+  return parts.typing({ p: S.bidder, above: `You heard ${S.bid}s`, lock: `Lock for +${points}`, hint: S.tracks[S.round].anime ? 'The song or the anime' : 'The song or the artist', left: secondsLeft(ctx), clock: 'bid-clock' });
 }
 
 function revealScreen(ctx) {
@@ -182,8 +174,7 @@ function revealScreen(ctx) {
       <div class="bid-score">${cell(0)}${cell(1)}</div>
       <div class="row tools">${parts.fixYear(S.round)}${!s.playing && !s.starting && html`<button class="btn small plain" data-key="hear" data-m="hear">Hear it</button>`}</div>
       ${parts.trouble({ again: 'hear', skip: '' })}</div>
-    <footer class="bar">${L.bidder === 1 && !done(S, ctx) && html`<p class="hint center">Lay the phone back between you first</p>`}
-      <button class="btn big" data-m="next">${done(S, ctx) ? 'See who won' : 'Next song'}</button></footer></main>`;
+    <footer class="bar"><button class="btn big" data-m="next">${done(S, ctx) ? 'See who won' : 'Next song'}</button></footer></main>`;
 }
 
 function overScreen(ctx) {
@@ -211,13 +202,12 @@ async function deal(ctx) {
 }
 
 // The clip is over (or cut short by "I have it"): the bidder types against the clock.
-function open(ctx, round, focus) {
+function open(ctx, round) {
   const S = ctx.state;
   if (!ctx.act(S.bidder, { type: 'open', round })) return;
-  ctx.local.deadline = Date.now() + (TYPING + (S.bidder === 1 ? TURNING : 0)) * 1000;
-  ctx.update(); ctx.sfx('reveal'); ctx.say(`${ctx.names[S.bidder]}, type the title or the artist`);
+  ctx.local.deadline = Date.now() + TYPING * 1000;
+  ctx.update(); ctx.sfx('reveal'); ctx.say(`${ctx.names[S.bidder]}, name the song or the artist`);
   runClock(ctx);
-  if (focus) document.getElementById('bid-guess')?.focus();
 }
 
 function runClock(ctx) {
@@ -227,6 +217,7 @@ function runClock(ctx) {
   clocks.set(ctx, ctx.every(200, () => {
     const S = ctx.state, left = secondsLeft(ctx), el = document.getElementById('bid-clock');
     if (S.phase !== 'answer' || S.round !== round) return ctx.cancel(clocks.get(ctx));
+    if (ctx.asking) { ctx.local.deadline = Date.now() + TYPING * 1000; return; }
     if (left !== shown) {
       shown = left;
       if (el) { el.textContent = left; el.classList.toggle('late', left <= 5); }
@@ -236,14 +227,14 @@ function runClock(ctx) {
   }));
 }
 
-function answer(ctx, late, text = document.getElementById('bid-guess')?.value ?? '') {
+function answer(ctx, late, text = ctx.typed()) {
   const S = ctx.state, round = S.round, b = S.bidder;
   if (!ctx.act(b, { type: 'answer', text, late, round })) return;
   ctx.cancel(clocks.get(ctx)); delete ctx.local.deadline;
   document.activeElement?.blur?.();
   const L = S.last, them = ctx.names[1 - b];
-  if (L.kind === 'hit') { ctx.sfx('hit'); ctx.haptic(80); ctx.flash(b, 'hit', 'Yes', `+${L.points}`); }
-  else { ctx.sfx('miss'); ctx.haptic(30); ctx.flash(1 - b, 'miss', late && !L.text ? 'Too slow' : 'No', `${them} takes +${L.points}`); }
+  if (L.kind === 'hit') { ctx.sfx('hit'); ctx.haptic(80); ctx.flash(b, 'hit', 'Yes', `+${L.points}`, { far: b === 1 }); }
+  else { ctx.sfx('miss'); ctx.haptic(30); ctx.flash(1 - b, 'miss', late && !L.text ? 'Too slow' : 'No', `${them} takes +${L.points}`, { far: b === 1 }); }
   ctx.say(L.kind === 'hit' ? `Right. ${ctx.names[b]} gets ${L.points}` : `Wrong. ${them} gets ${L.points}`);
 }
 
@@ -272,11 +263,11 @@ export const actions = {
     const S = ctx.state, round = S.round, s = ctx.sound();
     if (S.phase !== 'listen' || s.playing || s.starting) return;
     const got = S.heard ? ctx.heard(round) : 0, rest = S.bid - got;
-    if (S.heard && (got <= 0 || rest < .4)) return open(ctx, round, true);    // nothing is owed: no second helping
-    ctx.play(round, rest, { from: got, onstart: () => ctx.act(S.bidder, { type: 'heard', round }), onend: () => open(ctx, round, true) });
+    if (S.heard && (got <= 0 || rest < .4)) return open(ctx, round);    // nothing is owed: no second helping
+    ctx.play(round, rest, { from: got, onstart: () => ctx.act(S.bidder, { type: 'heard', round }), onend: () => open(ctx, round) });
   },
-  have(ctx) { const round = ctx.state.round; ctx.stop(); open(ctx, round, true); },
-  answer(ctx, form) { answer(ctx, false, form.querySelector('input')?.value ?? ''); },
+  have(ctx) { const round = ctx.state.round; ctx.stop(); open(ctx, round); },
+  answer(ctx) { answer(ctx, false); },
   giveup(ctx) { answer(ctx, false, ''); },
   hear(ctx) {
     const S = ctx.state, s = ctx.sound();
@@ -295,7 +286,7 @@ export const actions = {
 export function enter(ctx, { resumed }) {
   const S = ctx.state;
   if (S.phase === 'bid') deal(ctx);
-  if (S.phase === 'listen' && S.heard && resumed) open(ctx, S.round, false);      // the clip was heard before the reload
+  if (S.phase === 'listen' && S.heard && resumed) open(ctx, S.round);      // the clip was heard before the reload
   if (S.phase === 'answer') {
     if (secondsLeft(ctx) < 8) { ctx.local.deadline = Date.now() + 8000; ctx.update(); }   // nobody loses a song to a reload
     runClock(ctx);

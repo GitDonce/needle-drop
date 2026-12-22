@@ -16,7 +16,7 @@ export default function ({ test, assert, startMode, PHONE, TALL }) {
 
   test('game quick: a whole game on both sizes of phone, with a lockout, a double pull and Play again', { clientId: '' }, async world => {
     for (const device of [PHONE, TALL]) {
-      const phone = await startMode(world, 'quick', { device, options: { goal: 3 } });
+      const phone = await startMode(world, 'quick', { device, options: { goal: 4 } });
       await phone.see('.table.quick.quick-ready'); await phone.look('quick ready');
       assert.ok(!await phone.has('.quick-opt'), 'no titles before the music');
       let S = await start(phone);
@@ -35,21 +35,27 @@ export default function ({ test, assert, startMode, PHONE, TALL }) {
       S = await phone.game();
       assert.equal(S.rope, 1); assert.deepEqual(S.won, [0, 1]);
       assert.equal(await phone.text('.p0 .quick-card b'), S.log[0].title);
-      // One tap starts the next song. Bo again: two in a row pull double, all the way.
+      // One tap starts the next song. Bo again: two in a row are one pull each, and the game is not over after two songs.
       S = await next(phone, 1);
-      assert.equal(S.round, 1); await phone.see('.quick-roll'); await phone.look('quick on a roll');
+      assert.equal(S.round, 1); assert.ok(!await phone.has('.quick-roll'), 'one song is no roll yet');
+      await phone.press(opt(1, S.right)); await phone.see('.quick-reveal .quick-answer'); await phone.wait(1500);
+      S = await phone.game(); assert.deepEqual([S.rope, S.done, S.result.pull], [2, false, 1]);
+      assert.equal(await phone.text('.p0 .quick-next'), 'Next song');
+      // His third in a row pulls double, all the way.
+      S = await next(phone, 1);
+      assert.equal(S.round, 2); await phone.see('.p1 .quick-roll'); await phone.look('quick on a roll');
       await phone.press(opt(1, S.right)); await phone.see('.quick-home1.quick-in'); await phone.wait(2000); await phone.look('quick won');
       S = await phone.game();
-      assert.equal(S.rope, 3); assert.ok(S.done);
+      assert.equal(S.rope, 4); assert.ok(S.done); assert.equal(S.result.pull, 2);
       await phone.press('.p0 .quick-next'); await phone.see('.over.p1'); await phone.wait(400); await phone.look('quick over');
-      assert.deepEqual(S.won, [0, 3]);
+      assert.deepEqual(S.won, [0, 4]);
       await phone.press('[data-act="start"]'); await phone.see('.table.quick.quick-ready');
       assert.equal((await phone.game()).rope, 0, 'Play again starts a new game');
     }
   });
 
   test('game quick: two fingers at once, a resting finger, double taps, passes and a reload', { clientId: '' }, async world => {
-    const phone = await startMode(world, 'quick', { options: { goal: 6 } });
+    const phone = await startMode(world, 'quick', { options: { goal: 7 } });
     let S = await start(phone);
     // Both fingers land in the same instant, Bo on the right title and Ann on a wrong one: Bo has it, once.
     await fingers(phone, [await centre(phone, opt(0, wrongOf(S))), await centre(phone, opt(1, S.right))]);
@@ -65,15 +71,25 @@ export default function ({ test, assert, startMode, PHONE, TALL }) {
     const rest = await centre(phone, '.p1 .quick-say');
     await fingers(phone, [rest], [rest, await centre(phone, opt(0, S.right))]);
     await phone.see('.quick-reveal'); S = await phone.game();
-    assert.deepEqual([S.result.by, S.rope, S.result.pull], [0, -2, 2], 'two in a row pull double');
-    // A double tap on Next starts one song and picks nothing.
-    await phone.wait(1300); await phone.twice('.p0 .quick-next', 120); await live(phone); S = await phone.game();
-    assert.deepEqual([S.round, S.phase, S.wrong], [3, 'pick', [-1, -1]]);
+    assert.deepEqual([S.result.by, S.rope, S.result.pull], [0, -1, 1], 'two in a row are no double pull yet');
+    // A double tap on Next starts one song and picks nothing. Nor does Bo's tap on his own Next button a moment later,
+    // where the titles of the new song come up: they stay away until that tap is over.
+    await phone.wait(1300);
+    const spot = await centre(phone, '.p1 .quick-next');
+    await phone.twice('.p0 .quick-next', 120);
+    for (const ms of [550, 300, 400]) { await phone.wait(ms); await phone.page.touchscreen.tap(spot.x, spot.y); }      // about 0.7, 1.0 and 1.4 s after Ann's tap
+    assert.ok(await phone.has('.record.playing'), 'the song plays while the titles wait');
+    await live(phone); S = await phone.game();
+    assert.deepEqual([S.round, S.phase, S.wrong, S.passed], [3, 'pick', [-1, -1], [false, false]]);
+    // A double tap on Pass is one pass: it does not undo itself.
+    await phone.twice('.quick-pass[data-p="0"]', 120); await phone.wait(300);
+    assert.deepEqual((await phone.game()).passed, [true, false]);
+    await phone.wait(300); await phone.press('.quick-pass[data-p="0"]'); await phone.gone('.p0.quick-out');
     // Both pass: skipped, nothing moves. A pass can be taken back first.
     await phone.press('.quick-pass[data-p="0"]'); await phone.see('.p0.quick-out'); await phone.look('quick passed');
     await phone.press('.quick-pass[data-p="0"]'); await phone.gone('.p0.quick-out');
     await phone.press('.quick-pass[data-p="0"]'); await phone.press('.quick-pass[data-p="1"]'); await phone.see('.quick-reveal'); S = await phone.game();
-    assert.deepEqual([S.result.why, S.rope, S.log.at(-1).note], ['skipped', -2, 'skipped']);
+    assert.deepEqual([S.result.why, S.rope, S.log.at(-1).note], ['skipped', -1, 'skipped']);
     await phone.wait(700); await phone.look('quick skipped');
     // Both wrong: nobody. A reload in the middle of the reveal, and again while the titles are up.
     S = await next(phone);
@@ -84,7 +100,7 @@ export default function ({ test, assert, startMode, PHONE, TALL }) {
     assert.deepEqual((await phone.game()).opts, S.opts, 'the same four titles');
     await phone.press('.quick-puck .record'); await phone.see('.record.playing');
     await phone.press(opt(1, S.right)); await phone.see('.quick-reveal'); S = await phone.game();
-    assert.deepEqual([S.result.by, S.rope], [1, -1]);
+    assert.deepEqual([S.result.by, S.rope], [1, 0]);
     // The eight demo tunes run out before the long rope does: the game ends with the record where it is.
     for (let i = S.round + 1; i < S.tracks.length; i++) { await phone.wait(1300); S = await next(phone); await phone.press(opt(i % 2, S.right)); await phone.see('.quick-reveal'); }
     await phone.wait(1300); assert.equal(await phone.text('.p0 .quick-next'), 'See who won');
