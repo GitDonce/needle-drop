@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ANIME_TOP } from '../public/anime.js';
 import { SONGS, GENRES, ANIME, songKey, pickHits, pickYears, pickGenres, pickAnime, mixPools } from '../public/songs.js';
 import { titleOk, artistOk } from '../public/match.js';
 
@@ -36,7 +37,8 @@ test('genres take turns, avoided songs come last, and nothing comes twice', () =
   const [a, b] = GENRES, picked = pickGenres(10, [a.id, b.id]), of = g => picked.filter(s => g.songs.includes(s)).length;
   assert.equal(picked.length, 10); assert.equal(new Set(picked.map(songKey)).size, 10); assert.ok(Math.abs(of(a) - of(b)) <= 1, `${of(a)} and ${of(b)}`);
   const old = new Set(a.songs.slice(0, -4).map(songKey)); assert.deepEqual(new Set(pickGenres(4, [a.id], old)), new Set(a.songs.slice(-4)));
-  assert.equal(pickAnime(12).length, 12); assert.deepEqual(pickGenres(5, []), []);
+  assert.equal(pickAnime(12).length, 12); assert.ok(pickAnime(2000).every(s => s.best) && pickAnime(2000).length > 350); assert.equal(pickAnime(2000, new Set(), true).length, ANIME.length);
+  assert.deepEqual(ANIME_TOP.trim().split('\n').filter(name => !ANIME.some(s => s.anime[0] === name)), [], 'every show on the list has a song'); assert.deepEqual(pickGenres(5, []), []);
 }));
 
 test('titles and artists match the way Spotify tends to write them', () => {

@@ -566,4 +566,264 @@ export const ANIME_TEXT = `
 2016 | Great Days | Karen Aoki = 青木カレン; Daisuke Hasegawa = ハセガワダイスケ | JoJo's Bizarre Adventure; JoJo; JJBA; JoJo no Kimyou na Bouken
 2018 | Fighting Gold | Coda | JoJo's Bizarre Adventure; JoJo; JJBA; JoJo no Kimyou na Bouken
 1986 | Walk Like an Egyptian | The Bangles = Bangles | JoJo's Bizarre Adventure; JoJo; JJBA; JoJo no Kimyou na Bouken
+2018 | Binary Star | SawanoHiroyuki[nZk]:Uru = SawanoHiroyuki[nZk] = Hiroyuki Sawano; Uru | Legend of the Galactic Heroes; Ginga Eiyuu Densetsu; LOGH
+2004 | For the Love of Life | David Sylvian | Monster; Naoki Urasawa's Monster
+2015 | Sayonara no Yukue = さよならのゆくえ | Alisa Takigawa = 瀧川ありさ | Owarimonogatari; Monogatari
+2017 | SHIORI | ClariS | Owarimonogatari; Monogatari
+2015 | border | ClariS | Tsukimonogatari; Monogatari
+2019 | azure | TrySail | Zoku Owarimonogatari; Owarimonogatari; Monogatari
+2012 | Pride | Nothing's Carved In Stone | Kingdom
+1970 | Ashita no Joe = あしたのジョー | Isao Bito = 尾藤イサオ | Ashita no Joe; Tomorrow's Joe
+2000 | Under Star | Shocking Lemon = ショッキングレモン | Hajime no Ippo; Fighting Spirit; Ippo
+2001 | Inner Light | Shocking Lemon = ショッキングレモン | Hajime no Ippo; Fighting Spirit; Ippo
+2009 | Hekireki = ヘキレキ | LAST ALLIANCE | Hajime no Ippo; Fighting Spirit; Ippo
+2025 | Happy Lucky Chappy = ハッピーラッキーチャッピー | ano | Takopi's Original Sin; Takopii no Genzai; Takopi
+2025 | Glass no Sen = がらすの線 | Tele | Takopi's Original Sin; Takopii no Genzai; Takopi
+2021 | Dive Back In Time | Bai Sha JAWS = 白鲨JAWS = 白鯊JAWS = JAWS | Link Click; Shiguang Dailiren; Jikou Dairinin
+2021 | OverThink | Fan Ka = 饭卡 = 飯卡 | Link Click; Shiguang Dailiren; Jikou Dairinin
+2023 | VORTEX | Bai Sha JAWS = 白鲨JAWS = 白鯊JAWS = JAWS | Link Click; Shiguang Dailiren; Jikou Dairinin
+2016 | Usurahi Shinjuu = 薄ら氷心中 | Megumi Hayashibara = 林原めぐみ | Descending Stories; Showa Genroku Rakugo Shinju; Shouwa Genroku Rakugo Shinjuu; Rakugo Shinju
+2017 | Imawa no Shinigami = 今際の死神 | Megumi Hayashibara = 林原めぐみ | Descending Stories; Showa Genroku Rakugo Shinju; Shouwa Genroku Rakugo Shinjuu; Rakugo Shinju
+2023 | Shayou = 斜陽 = Setting Sun | Yorushika = ヨルシカ | The Dangers in My Heart; Boku no Kokoro no Yabai Yatsu; BokuYaba
+2024 | Boku wa... = 僕は... | Atarayo = あたらよ | The Dangers in My Heart; Boku no Kokoro no Yabai Yatsu; BokuYaba
+2023 | Suu Centimental = 数センチメンタル | Kohana Lam = こはならむ | The Dangers in My Heart; Boku no Kokoro no Yabai Yatsu; BokuYaba
+2025 | INERTIA | SawanoHiroyuki[nZk]:Rei = SawanoHiroyuki[nZk] = Hiroyuki Sawano; Rei | To Be Hero X; Tu Bian Yingxiong X
+2025 | KONTINUUM | SennaRin | To Be Hero X; Tu Bian Yingxiong X
+2022 | Hitorigotsu = ひとりごつ | Hachiware = ハチワレ | Chiikawa
+2008 | Issei no Sei = 一斉の声 | Shuhei Kita = 喜多修平 | Natsume's Book of Friends; Natsume Yuujinchou; Natsume Yujin-cho; Natsume
+2008 | Natsu Yuuzora = 夏夕空 | Kousuke Atari = 中孝介 | Natsume's Book of Friends; Natsume Yuujinchou; Natsume Yujin-cho; Natsume
+2009 | Ano Hi Time Machine = あの日タイムマシン | LONG SHOT PARTY | Natsume's Book of Friends; Natsume Yuujinchou; Natsume Yujin-cho; Natsume
+2011 | Boku ni Dekiru Koto = 僕にできること | HOW MERRY MARRY | Natsume's Book of Friends; Natsume Yuujinchou; Natsume Yujin-cho; Natsume
+2012 | Takaramono = たからもの | Marina Kawano = 河野マリナ | Natsume's Book of Friends; Natsume Yuujinchou; Natsume Yujin-cho; Natsume
+2016 | Akane Sasu = 茜さす | Aimer = エメ | Natsume's Book of Friends; Natsume Yuujinchou; Natsume Yujin-cho; Natsume
+2017 | Floria = フローリア | Tomohisa Sako = 佐香智久 | Natsume's Book of Friends; Natsume Yuujinchou; Natsume Yujin-cho; Natsume
+2017 | Kimi no Uta = きみのうた | Rei Yasuda = 安田レイ | Natsume's Book of Friends; Natsume Yuujinchou; Natsume Yujin-cho; Natsume
+2018 | remember | Uru | Natsume's Book of Friends; Natsume Yuujinchou; Natsume Yujin-cho; Natsume
+2014 | Tada Hitori = 唯一人 | Bakudan Johnny = 爆弾ジョニー | Ping Pong the Animation; Ping Pong
+2014 | Bokura ni Tsuite = 僕らについて | merengue = メレンゲ | Ping Pong the Animation; Ping Pong
+2020 | Wu Bie = 無別 = 无别 | Jeff Chang = 張信哲 = 张信哲 | Heaven Official's Blessing; Tian Guan Cifu; TGCF
+2021 | ODDTAXI | Skirt = スカート; PUNPEE | Odd Taxi; Oddtaxi
+2021 | Sugarless Kiss = シュガーレス・キッス | Suzuko Mimori = 三森すずこ | Odd Taxi; Oddtaxi
+2024 | Light song | haruka nakamura; uraraLa | Look Back
+2010 | Yasashii Boukyaku = 優しい忘却 | Minori Chihara = 茅原実里 | The Disappearance of Haruhi Suzumiya; Suzumiya Haruhi no Shoushitsu; The Melancholy of Haruhi Suzumiya; Haruhi Suzumiya; Haruhi
+2012 | Okaasan no Uta = おかあさんの唄 | Ann Sally = アン・サリー | Wolf Children; Ookami Kodomo no Ame to Yuki
+2018 | Hoshi no Dialogue = 星のダイアローグ | Starlight Kukugumi = スタァライト九九組 | Revue Starlight; Shoujo Kageki Revue Starlight
+2018 | Fly Me to the Star | Starlight Kukugumi = スタァライト九九組 | Revue Starlight; Shoujo Kageki Revue Starlight
+2010 | Blue Bird | Kobukuro = コブクロ | Bakuman; Bakuman.
+2010 | BAKUROCK = BAKUROCK ～未来の輪郭線～ | YA-KYIM | Bakuman; Bakuman.
+2012 | Moshimo no Hanashi = もしもの話 | nano.RIPE | Bakuman; Bakuman.
+2008 | oblivious | Kalafina | The Garden of Sinners; Kara no Kyoukai
+2008 | sprinter | Kalafina | The Garden of Sinners; Kara no Kyoukai
+2008 | Kimi ga Hikari ni Kaete Iku = 君が光に変えて行く | Kalafina | The Garden of Sinners; Kara no Kyoukai
+2009 | seventh heaven | Kalafina | The Garden of Sinners; Kara no Kyoukai
+2026 | Megane wo Hazushite = メガネを外して | noa = 乃紫 | You and I Are Polar Opposites; Seihantai na Kimi to Boku
+2018 | The Girls Are Alright! | saya | A Place Further Than the Universe; Sora yori mo Tooi Basho; Yorimoi
+2018 | Haru ka Tooku = ハルカトオク | saya | A Place Further Than the Universe; Sora yori mo Tooi Basho; Yorimoi
+2018 | Grand Blue | Shonan no Kaze = 湘南乃風 | Grand Blue; Grand Blue Dreaming
+2005 | Undine = ウンディーネ | Yui Makino = 牧野由依 | Aria; Aria the Animation; Aria the Origination
+2006 | Euforia = ユーフォリア | Yui Makino = 牧野由依 | Aria; Aria the Natural; Aria the Origination
+2008 | Spirale = スピラーレ | Yui Makino = 牧野由依 | Aria; Aria the Origination
+2005 | Rainbow | ROUND TABLE; Nino | Aria; Aria the Animation; Aria the Origination
+2012 | Feel So Moon | Unicorn = UNICORN = ユニコーン | Space Brothers; Uchuu Kyoudai
+2012 | Eureka = ユリーカ | Sukima Switch = スキマスイッチ | Space Brothers; Uchuu Kyoudai
+2012 | Subarashiki Sekai = 素晴らしき世界 | Rake | Space Brothers; Uchuu Kyoudai
+2012 | Kokuhaku = 告白 | Angela Aki = アンジェラ・アキ | Space Brothers; Uchuu Kyoudai
+2013 | HALO | tacica | Space Brothers; Uchuu Kyoudai
+2011 | YOUTHFUL | 99RadioService | Chihayafuru
+2013 | STAR | 99RadioService | Chihayafuru
+2019 | COLORFUL | 99RadioService | Chihayafuru
+2011 | Soshite Ima = そしていま | Asami Seto = 瀬戸麻沙美 | Chihayafuru
+2010 | We're Not Alone | coldrain | Rainbow; Rainbow: Nisha Rokubou no Shichinin
+2010 | A Far-Off Distance | Galneryus | Rainbow; Rainbow: Nisha Rokubou no Shichinin
+2026 | Kaze no Anthem = 風のアンセム | Eve; suis | Witch Hat Atelier; Tongari Boushi no Atelier
+2020 | Welcome to Chaos = Welcome トゥ 混沌 = Welcome トゥ 混沌(カオス) | (K)NoW_NAME | Dorohedoro
+2025 | Manazashi wa Hikari = まなざしは光 | Tatsuya Kitani = キタニタツヤ | The Fragrant Flower Blooms with Dignity; Kaoru Hana wa Rin to Saku
+2025 | Hare no Hi ni = ハレの日に | Reira Ushio = 汐れいら | The Fragrant Flower Blooms with Dignity; Kaoru Hana wa Rin to Saku
+2019 | Tone | Shouta Aoi = 蒼井翔太 | Kono Oto Tomare!; Kono Oto Tomare! Sounds of Life; Sounds of Life
+2019 | Harmony | Shouta Aoi = 蒼井翔太 | Kono Oto Tomare!; Kono Oto Tomare! Sounds of Life; Sounds of Life
+2019 | Speechless | Yuma Uchida = 内田雄馬 | Kono Oto Tomare!; Kono Oto Tomare! Sounds of Life; Sounds of Life
+2019 | Rainbow | Yuma Uchida = 内田雄馬 | Kono Oto Tomare!; Kono Oto Tomare! Sounds of Life; Sounds of Life
+2012 | Kamisama Hajimemashita = 神様はじめました | Hanae = ハナエ | Kamisama Kiss; Kamisama Hajimemashita
+2015 | Kamisama no Kamisama = 神様の神様 | Hanae = ハナエ | Kamisama Kiss; Kamisama Hajimemashita
+2007 | Natsu no Hana = ナツノハナ | JUJU | Mononoke
+2024 | Love Sick | Aina the End = アイナ・ジ・エンド | Mononoke; Mononoke the Movie
+2015 | Kimiiro Signal = 君色シグナル | Luna Haruna = 春奈るな | Saekano; Saenai Heroine no Sodatekata; Saekano: How to Raise a Boring Girlfriend
+2015 | Colorful = カラフル。 | Miku Sawai = 沢井美空 | Saekano; Saenai Heroine no Sodatekata; Saekano: How to Raise a Boring Girlfriend
+2017 | Stella Breeze = ステラブリーズ | Luna Haruna = 春奈るな | Saekano; Saenai Heroine no Sodatekata; Saekano: How to Raise a Boring Girlfriend
+2019 | glory days | Luna Haruna = 春奈るな | Saekano; Saenai Heroine no Sodatekata; Saekano: How to Raise a Boring Girlfriend
+2016 | Seishun wa Zankoku ja Nai = 青春は残酷じゃない | Natsuki Hanae = 花江夏樹 | The Disastrous Life of Saiki K.; Saiki Kusuo no Psi-nan; Saiki K
+2016 | Psi desu I LIKE YOU = Ψです I LIKE YOU | Dempagumi.inc = でんぱ組.inc | The Disastrous Life of Saiki K.; Saiki Kusuo no Psi-nan; Saiki K
+2009 | Kimi ni Todoke = きみにとどけ | Tomofumi Tanizawa = タニザワトモフミ | Kimi ni Todoke; From Me to You
+2009 | Kataomoi = 片想い | Chara | Kimi ni Todoke; From Me to You
+2011 | Sawakaze = 爽風 | Tomofumi Tanizawa = タニザワトモフミ | Kimi ni Todoke; From Me to You
+2018 | Viator = ウィアートル | rionos | Maquia; Maquia: When the Promised Flower Blooms; Sayonara no Asa ni Yakusoku no Hana wo Kazarou
+2023 | FIRST NOTE | Hiromi = 上原ひろみ = Hiromi Uehara | Blue Giant
+2023 | N.E.W. | Hiromi = 上原ひろみ = Hiromi Uehara | Blue Giant
+2012 | DreamRiser | ChouCho | Girls und Panzer; Girls & Panzer
+2012 | Enter Enter MISSION! | Ankou Team = あんこうチーム | Girls und Panzer; Girls & Panzer
+2015 | piece of youth | ChouCho | Girls und Panzer; Girls & Panzer
+2017 | Grand Symphony | Sayaka Sasaki = 佐咲紗花 | Girls und Panzer; Girls & Panzer
+2017 | Kyoumen no Nami = 鏡面の波 | YURiKA | Land of the Lustrous; Houseki no Kuni
+2017 | Kirameku Hamabe = 煌めく浜辺 | Yuiko Ohara = 大原ゆい子 | Land of the Lustrous; Houseki no Kuni
+2018 | Iwanai kedo ne. = 言わないけどね。 | Yuiko Ohara = 大原ゆい子 | Teasing Master Takagi-san; Karakai Jouzu no Takagi-san; Takagi-san
+2019 | Zero Centimeter = ゼロセンチメートル | Yuiko Ohara = 大原ゆい子 | Teasing Master Takagi-san; Karakai Jouzu no Takagi-san; Takagi-san
+2008 | Toki wo Kizamu Uta = 時を刻む唄 | Lia | Clannad; Clannad: After Story; Clannad After Story
+2018 | Fatima = ファティマ | Kanako Ito = いとうかなこ | Steins;Gate; Steins;Gate 0; Steins Gate
+2018 | LAST GAME | Zwei | Steins;Gate; Steins;Gate 0; Steins Gate
+2012 | Shiver | Lucy Rose | Mushishi
+2023 | spiral | LONGMAN | Mushoku Tensei; Mushoku Tensei: Jobless Reincarnation; Jobless Reincarnation
+2024 | On the Frontlines = オン・ザ・フロントライン | hitorie = ヒトリエ | Mushoku Tensei; Mushoku Tensei: Jobless Reincarnation; Jobless Reincarnation
+2019 | Again | Beverly | Fruits Basket
+2019 | Lucky Ending | Vickeblanka = ビッケブランカ | Fruits Basket
+2020 | Prism = プリズム | AmPm; Miyuna = みゆな | Fruits Basket
+2021 | Pleasure | WARPs UP | Fruits Basket
+2016 | Soundscape = サウンドスケープ | TRUE | Sound! Euphonium; Hibike! Euphonium; Euphonium
+2024 | ReCoda | TRUE | Sound! Euphonium; Hibike! Euphonium; Euphonium
+2018 | Reimei = レイメイ | Sayuri = さユり; MY FIRST STORY | Golden Kamuy
+2020 | Grey | FOMARE | Golden Kamuy
+2022 | NEVER SAY GOODBYE | ALI | Golden Kamuy
+2016 | Reason Living | SCREEN mode | Bungo Stray Dogs; Bungou Stray Dogs; BSD
+2019 | Setsuna no Ai = セツナの愛 | GRANRODEO | Bungo Stray Dogs; Bungou Stray Dogs; BSD
+2023 | True Story | SCREEN mode | Bungo Stray Dogs; Bungou Stray Dogs; BSD
+2010 | Kamisama no Iu Toori = 神様のいうとおり | Etsuko Yakushimaru = やくしまるえつこ | The Tatami Galaxy; Yojouhan Shinwa Taikei
+2025 | Kaiju = 怪獣 | Sakanaction = サカナクション | Orb: On the Movements of the Earth; Orb; Chi. Chikyuu no Undou ni Tsuite; Chi
+2024 | Aporia = アポリア | Yorushika = ヨルシカ | Orb: On the Movements of the Earth; Orb; Chi. Chikyuu no Undou ni Tsuite; Chi
+2022 | Natsuyume Noisy = 夏夢ノイジー | Asaka = 亜咲花 | Summer Time Rendering; Summertime Rendering; Summertime Render
+2024 | Sleep Walking Orchestra | BUMP OF CHICKEN | Delicious in Dungeon; Dungeon Meshi
+2024 | Party!! | Ryokuoushoku Shakai = 緑黄色社会 | Delicious in Dungeon; Dungeon Meshi
+2011 | Zzz | Sayaka Sasaki = 佐咲紗花 | Nichijou; Nichijou - My Ordinary Life; My Ordinary Life
+2015 | Hoshi yori Saki ni Mitsukete Ageru = 星より先に見つけてあげる | Hiroko Moriguchi = 森口博子 | One Punch Man; OPM
+2019 | Seijaku no Apostle = 静寂のアポストル | JAM Project | One Punch Man; OPM
+2000 | Hitori no Yoru = ヒトリノ夜 | Porno Graffitti = ポルノグラフィティ | Great Teacher Onizuka; GTO
+2004 | rise | Origa | Ghost in the Shell: Stand Alone Complex; Ghost in the Shell; Koukaku Kidoutai; GITS
+2002 | lithium flower | Scott Matthew | Ghost in the Shell: Stand Alone Complex; Ghost in the Shell; Koukaku Kidoutai; GITS
+`;
+
+// The shows above that are in the top 250 on MyAnimeList (December 2026, github.com/ronaldo-kwan/anime-rankings).
+export const ANIME_TOP = `
+Bleach
+One Piece
+Fullmetal Alchemist
+Death Note
+My Hero Academia
+Jujutsu Kaisen
+Hunter x Hunter
+Haikyu!!
+Neon Genesis Evangelion
+Evangelion
+Cowboy Bebop
+Oshi no Ko
+Chainsaw Man
+Spy x Family
+Frieren
+Solo Leveling
+Demon Slayer
+Attack on Titan
+Fate/Zero
+Fate/stay night
+Code Geass
+Gintama
+The Promised Neverland
+Your Lie in April
+Re:Zero
+KonoSuba
+Kaguya-sama: Love Is War
+JoJo's Bizarre Adventure
+One Punch Man
+Mob Psycho 100
+Dr. Stone
+Vinland Saga
+Bocchi the Rock!
+Cyberpunk: Edgerunners
+Ranking of Kings
+Banana Fish
+Samurai Champloo
+Rurouni Kenshin
+Slam Dunk
+Great Teacher Onizuka
+Bakemonogatari
+Puella Magi Madoka Magica
+Violet Evergarden
+The Apothecary Diaries
+Gurren Lagann
+Your Name
+Spirited Away
+Princess Mononoke
+Howl's Moving Castle
+Ghost in the Shell: Stand Alone Complex
+Berserk
+Yu Yu Hakusho
+Fruits Basket
+Nana
+Clannad
+Mushishi
+Mushoku Tensei
+Assassination Classroom
+Black Clover
+Made in Abyss
+Rascal Does Not Dream of Bunny Girl Senpai
+Nisemonogatari
+Monogatari Series Second Season
+A Silent Voice
+I Want to Eat Your Pancreas
+Steins;Gate
+Nichijou
+Sound! Euphonium
+Laid-Back Camp
+Golden Kamuy
+86
+Given
+Delicious in Dungeon
+Summer Time Rendering
+Bungo Stray Dogs
+March Comes in Like a Lion
+The Tatami Galaxy
+Orb: On the Movements of the Earth
+Medalist
+Legend of the Galactic Heroes
+Monster
+Owarimonogatari
+Tsukimonogatari
+Zoku Owarimonogatari
+Kingdom
+Ashita no Joe
+Hajime no Ippo
+Takopi's Original Sin
+Link Click
+Descending Stories
+The Dangers in My Heart
+To Be Hero X
+Chiikawa
+Natsume's Book of Friends
+Ping Pong the Animation
+Heaven Official's Blessing
+Odd Taxi
+Look Back
+The Disappearance of Haruhi Suzumiya
+Wolf Children
+Revue Starlight
+Bakuman
+The Garden of Sinners
+You and I Are Polar Opposites
+A Place Further Than the Universe
+Grand Blue
+Aria
+Space Brothers
+Chihayafuru
+Rainbow
+Witch Hat Atelier
+Dorohedoro
+The Fragrant Flower Blooms with Dignity
+Kono Oto Tomare!
+Kamisama Kiss
+Mononoke
+Saekano
+The Disastrous Life of Saiki K.
+Kimi ni Todoke
+Maquia
+Blue Giant
+Girls und Panzer
+Land of the Lustrous
+Teasing Master Takagi-san
+The Melancholy of Haruhi Suzumiya
 `;

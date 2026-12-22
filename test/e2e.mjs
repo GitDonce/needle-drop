@@ -980,9 +980,9 @@ test('one phone, by genre: only those songs', async world => {
 test('one phone, anime: the show counts instead of the artist, in a look of its own', async world => {
   const phone = await Person.open(world, PHONE, { auto: true });
   await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await signIn(phone, '.bar [data-act="signin"]', 'ann');
-  await phone.press('.card.anime'); await phone.look('anime-setup'); await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
+  await phone.press('.card.anime'); assert.equal(await phone.page.getAttribute('[data-act="animeset"][data-id="top"]', 'aria-pressed'), 'true'); await phone.press('[data-act="animeset"][data-id="all"]'); await phone.see('[data-act="animeset"][data-id="all"][aria-pressed="true"]'); await phone.press('[data-act="animeset"][data-id="top"]'); await phone.look('anime-setup'); await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
   assert.equal(await phone.page.evaluate(() => document.documentElement.dataset.look), 'anime');
-  const S = await phone.state(), t = S.tracks[0]; assert.ok(S.tracks.every(x => x.anime));
+  const S = await phone.state(), t = S.tracks[0]; assert.ok(S.tracks.every(x => x.anime && ANIME.find(s => s.anime[0] === x.anime[0]).best), 'top 250 to begin with');
   await phone.press('.record'); await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0');
   assert.equal(await phone.text('.answer .slot .field span'), 'Anime'); await phone.look('anime-answer');
   for (const c of norm(t.anime[0]).slice(0, 5)) await phone.press(c === ' ' ? '.key.space' : /\d/.test(c) ? '.key.wide' : `.key[data-char="${c}"]`);
