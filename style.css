@@ -216,6 +216,12 @@ section > .btn.small { margin: 10px 0; }
 .giveup { position: absolute; z-index: 1; left: 50%; bottom: calc(62px + var(--bottom)); translate: -50% 0; min-width: 104px; min-height: 48px; padding: 0 22px; border-radius: 24px; background: #fff; color: var(--ink); font: 400 17px/1 var(--display); }
 .giveup.p1 { bottom: auto; top: calc(62px + var(--top)); rotate: 180deg; }
 .giveup:active { scale: .94; }
+.giveup { margin-left: -56px; } .giveup.drop { margin-left: 56px; background: var(--ink); color: #fff; }
+.giveup.p1 { margin-left: 56px; } .giveup.drop.p1 { margin-left: -56px; }
+.answer .row:has([data-key='giveup']) .btn { white-space: nowrap; font-size: 15px; padding-inline: 6px; gap: 4px; flex: 1 1 auto; }
+.year-skip { position: absolute; z-index: 1; left: 50%; top: 50%; translate: -50% -50%; min-width: 72px; min-height: 48px; border-radius: 24px; background: var(--ink); color: #fff; font: 400 16px/1 var(--display); }
+.outs { justify-content: center; gap: 26px; } .outs .link { min-height: 44px; font-size: 15px; }
+.accounts { display: grid; gap: 8px; } .accounts .who-slot small, .sheet > .who-slot small { display: block; font-size: 14px; font-weight: 400; } .accounts .tick, .sheet > .who-slot .tick { width: 24px; flex: none; margin-left: auto; }
 .table:has(.giveup) .half .mid { padding-bottom: 58px; }
 .more { width: 70px; height: 70px; border-radius: 50%; background: #fff; color: var(--ink); display: grid; align-content: center; justify-items: center; line-height: 1.05; animation: stamp .35s var(--pop); }
 .more b { font: 400 20px/1 var(--display); } .more small { font-size: 13px; font-weight: 500; }

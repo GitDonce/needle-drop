@@ -1,7 +1,7 @@
 // The games on offer, in the order of the picker. No browser APIs, so tests can import it.
-// Classic and Random spot (`classic: true`) live in engine.js and app.js, and are the ones for two phones too. Every other game is one file, modes/<id>.js with modes/<id>.css,
+// Classic, Random spot and Non-stop (`classic: true`) live in engine.js and app.js, and are the ones for two phones too. Every other game is one file, modes/<id>.js with modes/<id>.css,
 // that is only loaded once somebody picks it: a game that fails to load cannot break the others.
-import { html } from '../html.js?v=202612222150-49e9f8';
+import { html } from '../html.js?v=202612222207-9acdbe';
 
 const INK = '#14110f', TOMATO = '#ff5a3c', COBALT = '#1f3fd6', YELLOW = '#ffd23f';
 const year = (x, y, text, size = 13, fill = INK) => html`<text x="${x}" y="${y}" text-anchor="middle" font-family="'Dela Gothic One','Arial Black',sans-serif" font-size="${size}" fill="${fill}">${text}</text>`;
@@ -18,6 +18,9 @@ export const GAMES = [
     art: picture(YELLOW, html`<path d="M12 42h136" stroke="${INK}" stroke-width="5" stroke-linecap="round" opacity=".25"/>
       ${[8, 20, 12, 28, 16, 34, 22, 40, 26, 14, 32, 18, 10].map((h, i) => html`<rect x="${14 + i * 10.5}" y="${42 - h / 2}" width="5" height="${h}" rx="2.5" fill="${i >= 7 ? TOMATO : INK}"/>`)}
       <path d="M86 6v72" stroke="${INK}" stroke-width="3"/><path d="M78 4h16l-8 11z" fill="${INK}"/>`) },
+  { id: 'nonstop', classic: true, name: 'Non-stop', line: 'The song just plays. First right answer wins',
+    art: picture(TOMATO, html`<path d="M0 42h160v42H0z" fill="${INK}"/><circle cx="58" cy="42" r="28" fill="${YELLOW}" stroke="${INK}" stroke-width="4"/>
+      <path d="M50 28v28l22-14z" fill="${INK}"/><path d="M96 24l18 18-18 18M118 24l18 18-18 18" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`) },
   { id: 'bomb', name: 'Bomb', line: 'Name the song to pass the bomb before it blows',
     how: 'One of you holds a bomb with a hidden fuse. A song plays: tap the right one of four titles and the bomb goes to the other player with a new song. A wrong tap burns 3 seconds. If it blows up on you, you lose a life. Last one alive wins.',
     art: picture(TOMATO, html`<path d="M0 42h160v42H0z" fill="${COBALT}"/><path d="M92 26c2-12 12-18 26-14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>

@@ -1,8 +1,8 @@
 // Timeline: each player owns a row of year cards. On your turn a song plays and you put it where it belongs in your row.
 // Right: the card is yours. Wrong: the other player may put it in their own row to steal it. The first to `goal` cards wins,
 // after the same number of turns. CONTRACT.md says what the shell expects of this file.
-import { showTitle } from '../match.js?v=202612222150-49e9f8';
-import { html } from '../html.js?v=202612222150-49e9f8';
+import { showTitle } from '../match.js?v=202612222207-9acdbe';
+import { html } from '../html.js?v=202612222207-9acdbe';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 
@@ -136,7 +136,7 @@ function turnScreen(ctx) {
     <div class="timeline-seat ${p === 1 ? 'far' : ''} ${live || checking ? 'timeline-open' : ''}" data-key="seat${S.round}${S.phase === 'steal' ? 's' : ''}">
       <div class="timeline-rival p${o}" aria-label="${names[o]}'s row"><div class="timeline-turned"><span class="nick">${names[o]}</span>${chips(S, o)}<b>${S.rows[o].length}<small>of ${S.goal}</small></b></div></div>
       <div class="timeline-deck">${parts.menu}
-        ${parts.record({ small: S.heard || steal ? 'Again' : 'Play', big: S.heard || steal ? '' : '30s', inviting: !S.heard && !steal, label: s.playing ? 'Stop the song' : 'Play the song' })}
+        ${parts.record({ small: S.heard || steal ? 'Again' : 'Play', inviting: !S.heard && !steal, label: s.playing ? 'Stop the song' : 'Play the song' })}
         <span class="count" aria-label="${names[p]} has ${S.rows[p].length} of ${S.goal} cards">${S.rows[p].length}<small>of ${S.goal}</small></span></div>
       <div class="timeline-say" data-key="say" aria-live="polite"><h1 class="${say[0].length > 20 ? 'long' : ''}">${say[0]}</h1><p>${say[1]}</p></div>
       ${board(S, p, { pick: true, gap, live: live && !checking })}
@@ -211,7 +211,7 @@ export const actions = {
     if (S.phase !== 'listen' && S.phase !== 'steal') return;
     // The second tap of a double tap must not stop the song that the first one started.
     if (s.playing && s.index === round) { if (Date.now() - startedAt < 700) return; ctx.stop(); ctx.update(); return; }
-    ctx.play(round, 30, { onstart: () => { startedAt = Date.now(); ctx.act(S.turn, { type: 'heard', round }); } });
+    ctx.playOn(round, { onstart: () => { startedAt = Date.now(); ctx.act(S.turn, { type: 'heard', round }); } });
   },
   retry(ctx) { if (!ctx.sound().playing) actions.play(ctx); },
   gap(ctx, el) {
@@ -222,8 +222,7 @@ export const actions = {
   },
   lock(ctx) {
     const S = ctx.state, p = actor(S), gap = picked(ctx), stolen = S.phase === 'steal';
-    if (gap === null) return;
-    ctx.stop();
+    if (gap === null) return;                                             // the song goes on: the other player may have to steal
     if (!ctx.act(p, { type: stolen ? 'steal' : 'place', gap })) return ctx.update();
     ctx.sfx('lock');
     if (stolen) cheer(ctx, p, true); else judge(ctx, p);
@@ -231,14 +230,12 @@ export const actions = {
   pass(ctx) {
     const S = ctx.state, p = S.turn;
     if (S.phase !== 'listen' || !S.heard) return;
-    ctx.stop();
     if (!ctx.act(p, { type: 'pass' })) return ctx.update();
     if (S.phase === 'steal') ctx.flash(p, 'pass', 'Pass', `${ctx.names[1 - p]} can take it`, { far: p === 1, ms: 950 });
   },
   nosteal(ctx) {
     const S = ctx.state, p = 1 - S.turn, both = S.guess === 'pass';
     if (S.phase !== 'steal') return;
-    ctx.stop();
     if (!ctx.act(p, { type: 'nosteal' })) return ctx.update();
     if (both) ctx.flash(p, 'pass', 'Skipped', 'Nobody gets it', { far: p === 1, ms: 950 });
   },
