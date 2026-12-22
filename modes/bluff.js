@@ -2,8 +2,8 @@
 // false ones, picks which one to claim (the truth is a choice too) and lays the phone back. The song plays from its middle and
 // the other player says "True" or "Lie". Fooled: the liar scores 2, or 3 for a lie that was believed. Seen through: the other
 // scores 2, and after a caught lie may name the real song among the two that are left for 1 more. First to 10.
-import { showTitle } from '../match.js?v=202612222207-9acdbe';
-import { distractors } from './quick.js?v=202612222207-9acdbe';
+import { showTitle } from '../match.js?v=202612222211-8b0686';
+import { distractors } from './quick.js?v=202612222211-8b0686';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 

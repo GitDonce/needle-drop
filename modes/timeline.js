@@ -1,8 +1,8 @@
 // Timeline: each player owns a row of year cards. On your turn a song plays and you put it where it belongs in your row.
 // Right: the card is yours. Wrong: the other player may put it in their own row to steal it. The first to `goal` cards wins,
 // after the same number of turns. CONTRACT.md says what the shell expects of this file.
-import { showTitle } from '../match.js?v=202612222207-9acdbe';
-import { html } from '../html.js?v=202612222207-9acdbe';
+import { showTitle } from '../match.js?v=202612222211-8b0686';
+import { html } from '../html.js?v=202612222211-8b0686';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 
