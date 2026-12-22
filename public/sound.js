@@ -326,6 +326,10 @@ const EFFECTS = {
   hit(bus, at) { roll(bus, at, 0.075, 0.5, [72, 76, 79, 84]); },
   miss(bus, at) { sweep(bus, 'triangle', 233, 208, at, 0.2, 0.4); sweep(bus, 'triangle', 185, 123, at + 0.22, 0.42, 0.4); },
   reveal(bus, at) { roll(bus, at, 0.05, 1.2, [60, 64, 67, 71, 74]); },
+  tick(bus, at) { strike(bus, 91, at, 0.08, 0.3); },
+  place(bus, at) { sweep(bus, 'triangle', 160, 90, at, 0.12, 0.45); strike(bus, 67, at + 0.03, 0.3, 0.35); },
+  lock(bus, at) { strike(bus, 79, at, 0.1, 0.3); strike(bus, 84, at + 0.07, 0.18, 0.3); },
+  pull(bus, at) { sweep(bus, 'sawtooth', 110, 196, at, 0.22, 0.2); strike(bus, 55, at + 0.2, 0.35, 0.45); },
   win(bus, at) { roll(bus, at, 0.12, 0.3, [67, 72, 76]); roll(bus, at + 0.36, 0, 0.2, [79]); roll(bus, at + 0.6, 0.015, 1.6, [60, 72, 76, 79, 84]); },
 };
 

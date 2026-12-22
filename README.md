@@ -2,6 +2,8 @@
 
 A guess-the-song game for two people. A few seconds of a song play from the start. If nobody knows it, the song plays on for fewer points. Then you both guess the year.
 
+On one phone there are four more games with the same songs: Timeline, Bid, Quick pick and Older or newer. See "The other games" below.
+
 The simplest way to play: one phone, both of you, real Spotify songs. You need no computer and no server of your own, only a free web page that holds the game's files.
 
 ## Set it up on your phone
@@ -45,6 +47,8 @@ The game remembers your choice. If a song will not start, choose Try again, Chan
 
 ## Rules and points
 
+These are the rules of Classic, the first choice under "Which game?".
+
 | Clip | Easy | Normal | Hard | Title | Artist |
 | --- | --- | --- | --- | --- | --- |
 | 1st | 5 s | 2 s | 1 s | 100 | 100 |
@@ -59,6 +63,52 @@ The game remembers your choice. If a song will not start, choose Try again, Chan
 - **One phone:** buzz first and answer within 45 seconds. If you miss something, the other player can steal it. If you both pass, the song is skipped.
 - Typos are fine. One of title or artist is enough to score.
 - If a year is wrong, fix it with "Wrong year?" after the answer. The points follow.
+
+## The other games
+
+Pick one under "Which game?" when you play on one phone. The phone lies between you: player 1 sits at the near side, player 2 at the far side and reads upside down. The songs come from the same lists as in Classic. More are added while you play, and no song comes twice in a game. Two phones play Classic only.
+
+The rules of the picked game are shown under the picker, and during a game under "How to play" in the menu. In every game a tap on the record plays the song, the tap that ends an answer starts the next song, and the title is only shown at the answer. "Skip song" appears when a song will not play.
+
+**Timeline.** Each of you has a row of year cards and starts with one.
+
+- On your turn a song plays for up to 30 seconds. Tap the gap in your row where it belongs, then "Lock it in". The screen turns to whoever's turn it is.
+- Right: the card is yours. Wrong, or "Pass": the other player may put it in their own row to steal it.
+- A song from the same year as a card is right on either side of it.
+- The first row of 5 or 7 cards wins. You both get the same number of turns, so two full rows are a tie.
+
+**Bid.** You both see the song's decade and which list it is from. Nobody has heard it yet.
+
+- Take turns daring lower on the ladder: "I can name it in 10 seconds", 7, 5, 3, 2 or 1. Every rung has an end for each of you, and you bid by tapping your own end. You may jump rungs. The one who opens may pass instead; two passes skip the song.
+- When it is your move you can say "Prove it" instead of going lower. That tap plays exactly as many seconds as the other player bid.
+- The bidder types the title or the artist within 25 seconds. Typos are fine. The far player gets 5 seconds more, for picking the phone up and turning it.
+- Right: the bidder gets the points of that rung. Wrong or too late: you get them.
+- The first to 10, 15 or 25 points wins.
+
+| Bid | 10 s | 7 s | 5 s | 3 s | 2 s | 1 s |
+| --- | --- | --- | --- | --- | --- | --- |
+| Points | 1 | 2 | 3 | 4 | 5 | 6 |
+
+**Quick pick.** A tug of war with no typing.
+
+- When the song starts, both halves show the same four titles with their artists. After "Next song" the song plays for a second before they appear.
+- The first right tap wins the song and pulls the record one step along the rope to that player. From your third song in a row you pull two steps.
+- A wrong tap locks you out of that song and strikes that title for both. If you are both wrong, nobody pulls. If you both pass, the song is skipped.
+- Pull the record into the ring at your end to win. The rope is 4, 5 or 7 pulls long from the middle.
+
+**Older or newer.** A year card lies in the middle and a song plays.
+
+- Each of you picks in secret on your own half: is the song older or newer than the card? A pick can be changed until the other one is in. The screen only shows "Locked", but hide your thumb.
+- Both answers are turned over together. A song from the same year as the card is right for both.
+- Wrong costs one of your three lives. Right scores 1 point, then 2, 3, 4 and at most 5 while you stay right.
+- The song's year is the next card.
+- Lose your last life and you lose the game. If you both lose it on the same song, or the songs run out, the most points win. With equal points, the one with more lives wins.
+- "Pass" asks to skip the song: it is skipped when you both pass. If the other player answers instead, the song is played and you are asked again.
+- With Big hits, this game and Timeline take songs from all decades in turn, because most of the hits are from the last few years.
+
+Timeline, Bid and Older or newer judge by the year of the first release. If a year is wrong, fix it with "Wrong year?" at the answer: cards, lives and points follow.
+
+The eight demo tunes are few. A game with them ends when they run out, and whoever is ahead wins.
 
 ## Good to know
 
@@ -95,8 +145,12 @@ Free servers fall asleep when idle, so the first visit can take a minute. A rest
 
 `npm test` checks the rules and the parts. `npm run test:e2e` plays full games in a browser and needs Playwright (`npm install -g playwright && npx playwright install chromium`).
 
+The browser tests take several minutes. To run a part, give a piece of the test's name: `ONLY="game timeline:" node test/e2e.mjs` plays Timeline only, and `ONLY="hosted game" node test/e2e.mjs` plays each of the four other games once as GitHub Pages serves them.
+
 ## Folders
 
-- `public`: the game with automatic playback. Copied to `gh-pages` when it changes.
+- `public`: the game with automatic playback. Copied to `gh-pages` when it changes, with its subfolder `modes`.
+- `public/modes`: the other games of "Which game?". Each is one file with its rules and screens, listed in `index.js` and loaded when it is picked.
+- `CONTRACT.md`: what a game file has to export and what the game shell gives it. Read it before you add or change a game.
 - `dj`: a version without any Spotify setup, where one player plays the song by hand.
 - `test`: `npm test` for the rules, `npm run test:e2e` for full games in a browser with a fake Spotify.

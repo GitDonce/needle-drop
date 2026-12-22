@@ -1,0 +1,83 @@
+/* Quick pick: a rope runs down the left edge with the record on it. Every class starts with "quick". */
+.table.quick { --rec: clamp(76px, 23vw, 96px); --edge: 10px; --rail: calc(var(--rec) + 2 * var(--edge)); --travel: calc(50dvh - var(--rec) / 2 - var(--edge) - 4px); }
+.table.quick, .table.quick * { touch-action: none; }      /* two fingers at once must stay two taps, never a pinch */
+
+/* the halves: a line of words at the seam, four titles, the name at the outer edge */
+.quick-half { padding: 5px 10px calc(10px + var(--bottom)) var(--rail); gap: 6px; align-items: stretch; text-align: left; }
+.quick-half.p1 { padding: 5px var(--rail) calc(10px + var(--top)) 10px; }
+.quick-say { flex: none; height: 22px; font: 400 15px/22px var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 44px; }
+.p1 .quick-say { padding: 0 0 0 44px; text-align: right; }
+.quick-half .who { flex: none; min-height: 44px; }
+.quick-half .who .nick { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quick-pass { flex: none; min-width: 64px; background: none; color: inherit; box-shadow: inset 0 0 0 2px currentColor; }
+.quick-roll { flex: none; font: 500 12px/1 var(--body); font-style: normal; background: var(--yellow); color: var(--ink); padding: 5px 7px; border-radius: 6px; animation: quick-drop .4s var(--pop) both; }
+
+.quick-opts { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 6px; align-content: center; }
+.quick-opt { min-height: 44px; max-height: 96px; padding: 2px 12px 4px; border-radius: 12px; background: #fff; color: var(--ink); text-align: left; display: grid; align-content: center; box-shadow: inset 0 -3px 0 #14110f2e; animation: quick-in .42s both; }
+.quick-opt:nth-child(2) { animation-delay: .03s; } .quick-opt:nth-child(3) { animation-delay: .06s; } .quick-opt:nth-child(4) { animation-delay: .09s; }
+.quick-opt b { font: 700 16px/1.12 var(--body); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.quick-opt b.long { font-size: 14px; line-height: 1.06; }
+.quick-opt small { font-size: 13px; line-height: 1.25; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quick-opt:active:not(:disabled) { background: var(--yellow); }
+#app.settling .quick-opt { opacity: .6; }                  /* not live yet: the same moment for both halves */
+.quick-out .quick-opt { opacity: .42; box-shadow: none; }
+.quick-opt.quick-no, .quick-out .quick-opt.quick-no { background: var(--ink); color: #fff; opacity: .55; box-shadow: none; }
+.quick-opt.quick-no b { text-decoration: line-through; text-decoration-thickness: 2px; } .quick-opt.quick-no small { color: inherit; }
+.quick-shake { animation: quick-shake .4s both; }
+@keyframes quick-in { from { opacity: 0; transform: scale(.9); } }
+@keyframes quick-shake { 20% { transform: translateX(-9px); } 45% { transform: translateX(8px); } 70% { transform: translateX(-5px); } }
+@keyframes quick-drop { from { transform: scale(.4); opacity: 0; } }
+
+.quick-wait { flex: 1; min-height: 0; display: grid; gap: 6px; align-content: center; }
+.quick-wait .ready { font-size: 27px; margin-bottom: 4px; }
+.quick-wait p { font-size: 16px; line-height: 1.3; font-weight: 500; }
+.quick-wait i { height: 100%; max-height: 82px; min-height: 44px; border-radius: 12px; background: currentColor; opacity: .13; }
+.quick-wait:has(i) { grid-auto-rows: minmax(0, 1fr); }
+
+/* the answer, on both halves, with the tap for the next song */
+.quick-answer { flex: 1; min-height: 0; display: grid; gap: 8px; align-content: center; }
+.quick-card { background: #fff; color: var(--ink); border-radius: 14px; padding: 10px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; animation: quick-drop .45s var(--pop) both; }
+.quick-card img, .quick-disc { width: 54px; height: 54px; border-radius: 4px; object-fit: cover; display: block; }
+.quick-card b { display: block; font: 400 17px/1.12 var(--display); overflow-wrap: anywhere; } .quick-card b.long { font-size: 14px; }
+.quick-card span:not(.quick-disc) { display: block; font-size: 14px; line-height: 1.3; margin-top: 4px; overflow-wrap: anywhere; }
+.quick-card i { font: 400 13px/1 var(--display); font-style: normal; background: var(--mist); padding: 3px 6px 4px; border-radius: 6px; margin-right: 6px; }
+.quick-mine .quick-card { box-shadow: 0 0 0 4px var(--yellow); }
+.quick-mine .quick-card i { background: var(--yellow); }
+.quick-reveal .quick-say { height: auto; min-height: 26px; font-size: 21px; line-height: 1.12; white-space: normal; padding-top: 3px; }
+.quick-reveal .quick-puck .label b { display: none; }
+.p1 .quick-next { background: #fff; color: var(--ink); }
+
+/* the rope: the record starts on the seam and is pulled to one of the two rings */
+.quick-rail { position: absolute; inset: 0 auto 0 0; width: var(--rail); pointer-events: none; }
+.quick-rope { position: absolute; left: calc(50% - 4px); width: 8px; top: calc(50% - var(--travel)); bottom: calc(50% - var(--travel)); border-radius: 4px;
+  background: repeating-linear-gradient(-55deg, #fff 0 6px, #cfc8bf 6px 9px); box-shadow: 0 0 0 2px var(--ink); }
+.quick-knot { position: absolute; left: calc(50% - 7px); top: calc(50% - 7px - var(--k) * var(--travel)); width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--ink); }
+.quick-knot.quick-mid { left: calc(50% - 13px); width: 26px; height: 6px; top: calc(50% - 3px); border-radius: 3px; background: var(--ink); box-shadow: none; }
+.quick-home { position: absolute; left: calc(var(--edge) - 5px); width: calc(var(--rec) + 10px); aspect-ratio: 1; border-radius: 50%; border: 3px dashed #fff; background: var(--cobalt); }
+.quick-home1 { top: calc(50% - var(--travel) - var(--rec) / 2 - 5px); }
+.quick-home0 { bottom: calc(50% - var(--travel) - var(--rec) / 2 - 5px); border-color: var(--ink); background: var(--tomato); }
+.quick-home.quick-in { border-style: solid; border-color: var(--yellow); }
+.quick-puck { position: absolute; left: var(--edge); top: calc(50% - var(--rec) / 2); width: var(--rec); pointer-events: auto;
+  translate: 0 calc(var(--pos) * var(--travel) * -1); transition: translate .75s var(--pop) 1.1s; }
+.quick-puck .record { width: 100%; }
+.quick-puck .label small { display: none; } .quick-puck .label b { font-size: 19px; }
+.quick-go { position: absolute; left: 50%; top: 50%; translate: -32% -50%; border: solid transparent; border-width: 9px 0 9px 15px; border-left-color: var(--ink); pointer-events: none; }
+.quick-seam { position: absolute; right: 8px; top: calc(50% - 22px); z-index: 2; }
+.table.quick .trouble { z-index: 5; }
+
+/* the end: where the record stopped */
+.quick-final { display: grid; gap: 10px; }
+.quick-final p { font-weight: 500; }
+.quick-line { position: relative; height: 44px; --pos: 0; }
+.quick-line::before { content: ''; position: absolute; left: 22px; right: 22px; top: 18px; height: 8px; border-radius: 4px; background: repeating-linear-gradient(-55deg, #fff 0 6px, #cfc8bf 6px 9px); box-shadow: 0 0 0 2px var(--ink); }
+.quick-line i { position: absolute; top: 0; width: 44px; height: 44px; border-radius: 50%; }
+.quick-line i.p0 { left: 0; } .quick-line i.p1 { right: 0; }
+.quick-line b { position: absolute; top: 4px; left: calc(50% - 18px + var(--pos) * (50% - 22px)); width: 36px; height: 36px; }
+
+@media (max-height: 600px) { .quick-wait p { font-size: 14px; } }
+@media (max-height: 700px) { .quick-opt:has(b.long) small { font-size: 12px; line-height: 1.15; } }
+@media (min-height: 760px) {
+  .quick-opt b { font-size: 18px; } .quick-opt b.long { font-size: 16px; } .quick-opt small { font-size: 14px; }
+  .quick-card { padding: 14px; } .quick-card img, .quick-disc { width: 72px; height: 72px; } .quick-card b { font-size: 20px; } .quick-card b.long { font-size: 16px; }
+  .quick-answer { gap: 12px; } .quick-say { margin-top: 4px; }
+}
