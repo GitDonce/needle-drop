@@ -1,6 +1,6 @@
 # Needle Drop
 
-A guess-the-song game for two people. A few seconds of a song play from the start. If nobody knows it, a longer clip plays for fewer points. Then you both guess the year.
+A guess-the-song game for two people. A few seconds of a song play from the start. If nobody knows it, the song plays on for fewer points. Then you both guess the year.
 
 The simplest way to play: one phone, both of you, real Spotify songs. You need no computer and no server of your own, only a free web page that holds the game's files.
 
@@ -53,9 +53,10 @@ The game remembers your choice. If a song will not start, choose Try again, Chan
 | 4th | 20 s | 20 s | 8 s | 40 | 40 |
 | 5th | 30 s | 30 s | 16 s | 20 | 20 |
 
+- **Clips:** the times are how much of the song you have heard in total. Each clip carries on where the last one stopped. Tap the record again to hear everything so far from the beginning.
 - **Year:** exact 60, one year off 40, up to three off 20, up to five off 10.
 - **Two phones:** you both guess at every clip, and both can score.
-- **One phone:** buzz first and answer within 45 seconds. If you miss something, the other player can steal it.
+- **One phone:** buzz first and answer within 45 seconds. If you miss something, the other player can steal it. If you both pass, the song is skipped.
 - Typos are fine. One of title or artist is enough to score.
 - If a year is wrong, fix it with "Wrong year?" after the answer. The points follow.
 

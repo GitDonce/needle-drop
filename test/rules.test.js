@@ -95,3 +95,21 @@ test('the other phone is not sent the answer or the rival year early', () => {
   assert.equal(viewFor(S, 1).r.years[0], 'locked');
   assert.equal(setYear(S, 0, 1999), true); S.phase = 'reveal'; assert.equal(setYear(S, 0, 1998), false);
 });
+
+test('shared phone: when both pass on the same clip the song is skipped', () => {
+  const S = game('shared'), a = (p, x) => apply(S, p, { round: S.round, ...x });
+  assert.equal(a(0, { type: 'giveup' }), false, 'not before the music');
+  a(0, { type: 'heard' }); a(0, { type: 'giveup' });
+  assert.equal(a(0, { type: 'buzz' }), false, 'a player who passed is out');
+  a(0, { type: 'giveup' }); assert.equal(S.r.passed[0], false, 'taken back');
+  a(0, { type: 'giveup' }); a(1, { type: 'buzz' }); a(1, { type: 'guess', title: 'wrong' });
+  assert.deepEqual([S.round, S.r.stage, S.r.passed], [0, 1, [false, false]], 'one pass and one miss: a longer clip');
+  a(0, { type: 'heard' }); a(1, { type: 'giveup' }); a(0, { type: 'giveup' });
+  assert.deepEqual([S.round, S.phase, S.last.type, S.last.title], [1, 'listen', 'skipped', 'Yellow']);
+  // Buzz, then Pass on the answer screen, counts as well. Points already won stay.
+  a(0, { type: 'heard' }); a(0, { type: 'buzz' }); a(0, { type: 'guess', title: 'halo' }); a(1, { type: 'guess' });
+  assert.deepEqual([S.round, S.r.stage], [1, 1]);
+  a(0, { type: 'heard' }); a(0, { type: 'buzz' }); a(0, { type: 'guess' }); a(1, { type: 'guess' });
+  assert.deepEqual([S.phase, S.scores], ['over', [100, 0]]);
+  assert.deepEqual(S.log.map(s => [s.pts, s.skipped]), [[[0, 0], true], [[100, 0], true]]);
+});

@@ -48,7 +48,7 @@ const PLAYLISTS = { AAAAAAAAAAAAAAAAAAAAAA: some(230, 12), BBBBBBBBBBBBBBBBBBBBB
 const FAKE_SDK = `
   window.__sdk = { uri: null, paused: true, since: 0, at: 0, log: [], taps: [] };
   const s = window.__sdk, position = () => s.paused ? s.at : performance.now() - s.since;
-  window.__start = uri => setTimeout(() => { Object.assign(s, { uri, paused: false, since: performance.now() }); s.log.push({ start: uri }); }, 250);
+  window.__start = (uri, from) => setTimeout(() => { Object.assign(s, { uri, paused: false, since: performance.now() - from }); s.log.push({ start: uri, from }); }, 250);
   window.Spotify = { Player: class {
     constructor(options) { this.options = options; this.on = {}; }
     addListener(name, fn) { this.on[name] = fn; return true; }
@@ -63,7 +63,7 @@ const FAKE_SDK = `
 
 class FakeSpotify {
   constructor(...folders) {
-    this.redirects = folders; this.devices = true; this.broken = new Set(); this.codes = new Map(); this.tokens = new Map(); this.count = 0;
+    this.redirects = folders; this.devices = true; this.broken = new Set(); this.starts = []; this.codes = new Map(); this.tokens = new Map(); this.count = 0;
     this.logins = []; this.searches = []; this.unexpected = []; this.app = { uri: null, playing: false, since: 0, at: 0, log: [] };
   }
   issue(who) { const access = `access-${who}-${++this.count}`; this.tokens.set(access, who); return access; }
@@ -127,11 +127,11 @@ class FakeSpotify {
     const app = this.app, device = url.searchParams.get('device_id'), at = () => app.playing ? Date.now() - app.since : app.at;
     if (path === '/me/player/play') {
       const { uris, position_ms } = req.postDataJSON();
-      assert.equal(position_ms, 0, 'clips start at the beginning');
+      this.starts.push(position_ms);
       if (this.broken.has(uris[0])) return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });   // accepted, but silent
-      if (device === `web-${who}`) { await req.frame().page().evaluate(uri => window.__start(uri), uris[0]); return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } }); }
+      if (device === `web-${who}`) { await req.frame().page().evaluate(([uri, from]) => window.__start(uri, from), [uris[0], position_ms]); return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } }); }
       if (device !== 'app-1') return json({}, 404);
-      setTimeout(() => { Object.assign(app, { uri: uris[0], playing: true, since: Date.now() }); app.log.push({ start: uris[0] }); }, 200);
+      setTimeout(() => { Object.assign(app, { uri: uris[0], playing: true, since: Date.now() - position_ms }); app.log.push({ start: uris[0], from: position_ms }); }, 200);
       return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
     }
     if (path === '/me/player/pause') { if (app.playing) { app.at = at(); app.playing = false; app.log.push({ pausedAt: app.at }); } return json({}); }
@@ -294,8 +294,8 @@ async function openRoom(host) {
 // Lets a clip end by itself, so that its length can be measured.
 async function wholeClip(person) { await person.press('.record'); await person.see('.record.playing'); await person.see('.record:not(.playing):not(.starting)'); }
 const heardClips = person => person.page.evaluate(() => window.__sdk.log);
-function checkClips(log, uri, secs) {
-  const i = log.findIndex(e => e.start === uri), stopped = log.slice(i + 1).find(e => e.pausedAt)?.pausedAt / 1000;
+function checkClips(log, uri, secs, from = 0) {
+  const i = log.findIndex(e => e.start === uri && Math.abs(e.from / 1000 - from) < .3), stopped = log.slice(i + 1).find(e => e.pausedAt)?.pausedAt / 1000;
   assert.ok(i >= 0, `${uri} was played`);
   assert.ok(Math.abs(stopped - secs) < 0.45, `a ${secs}s clip stopped at ${stopped}s`);
 }
@@ -440,6 +440,33 @@ test('double taps count once, also on two phones', { clientId: '' }, async world
   await guest.press('[data-act="menu"]'); await guest.press('.dialog [data-act="leave"]'); await host.see('.net:has-text("Bo left the game")');
   await joinWithCode(guest, code, 'Bo').catch(() => {}); await guest.see('.duel'); await host.gone('.net');
   assert.equal((await host.state()).r.stage, 1, 'the game goes on where it was');
+});
+
+test('one phone: clips carry on, and two passes skip the song', async world => {
+  const phone = await Person.open(world, PHONE), done = () => phone.see('.record:not(.playing):not(.starting)');
+  await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await signIn(phone, '.bar [data-act="signin"]', 'ann');
+  await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
+  await phone.see('.record:not(.starting)');
+  let S = await phone.state(); const { uri } = S.tracks[0].clip, sdkLog = () => heardClips(phone);
+  await wholeClip(phone); checkClips(await sdkLog(), uri, 2);
+  await phone.look('pass-buttons');
+  assert.match(await phone.text('.more'), /\+3s/);
+  await phone.press('[data-act="more"]'); await phone.see('.record.playing'); await done(); checkClips(await sdkLog(), uri, 5, 2);
+  const again = (await sdkLog()).length; await phone.press('.record'); await phone.see('.record.playing'); await phone.wait(400);
+  assert.equal((await sdkLog()).slice(again).find(e => e.start).from, 0, 'a tap on the record hears it all again');
+
+  await phone.press('[data-act="giveup"][data-p="0"]'); await phone.look('one-passed');
+  assert.ok(await phone.has('.half.p0[disabled]') && await phone.has('.half.p1.live'), 'only the other side can still buzz');
+  await phone.press('[data-act="giveup"][data-p="1"]'); await phone.see('.flash:has-text("Skipped")'); await phone.look('skipped');
+  S = await phone.state(); assert.deepEqual([S.round, S.phase, S.scores], [1, 'listen', [0, 0]]);
+
+  // A buzz cuts the first clip short: the next one carries on from right there.
+  await phone.gone('.flash'); const cut = S.tracks[1].clip.uri;
+  await phone.press('.record'); await phone.see('.half.live'); await phone.wait(500); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0'); await phone.wait(500);
+  const stopped = (await sdkLog()).at(-1).pausedAt / 1000; assert.ok(stopped < 1.9, `cut at ${stopped}`);
+  await phone.type('#g-title', 'Totally Wrong'); await phone.press('.paper .btn.big'); await phone.see('.answer.p1'); await phone.gone('.flash');
+  await phone.type('#g-title', 'Wrong as well'); await phone.press('.paper .btn.big'); await phone.see('.table'); await phone.gone('.flash');
+  await phone.look('play-on'); await wholeClip(phone); checkClips(await sdkLog(), cut, 5, stopped);
 });
 
 test('static host in a subfolder: sign in and play a full game on one phone', async world => {

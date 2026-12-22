@@ -340,9 +340,9 @@ function fakeSpeaker({ lag = 200 } = {}) {
   let wake;
   const position = () => me.since === null ? me.held : me.held + Date.now() - me.since;
   me.pause = () => { me.pauses++; me.held = position(); if (me.since !== null) me.heard.push(me.held); me.since = null; };
-  me.play = next => {
+  me.play = (next, from = 0) => {
     me.plays++; clearTimeout(wake);
-    if (!me.dead) wake = setTimeout(() => { me.uri = next; me.held = 0; me.since = Date.now(); }, me.lag);
+    if (!me.dead) wake = setTimeout(() => { me.uri = next; me.held = from; me.since = Date.now(); }, me.lag);
   };
   me.playing = () => me.since !== null;
   me.position = position;
@@ -354,12 +354,22 @@ const clipOf = id => ({ kind: 'spotify', uri: uri(id) });
 async function device(options) {
   const box = fakeSpeaker(options);
   const p = await page({ routes: {
-    'PUT /me/player/play': c => { box.play(c.body.uris[0]); return reply(204); },
+    'PUT /me/player/play': c => { box.play(c.body.uris[0], c.body.position_ms); return reply(204); },
     'PUT /me/player/pause': () => { if (!box.playing()) return reply(403); box.pause(); return reply(200, 'odd text'); },
     'GET /me/player': () => box.uri ? { is_playing: box.playing(), progress_ms: box.position(), item: { uri: box.uri }, device: { id: 'D' } } : reply(204),
   } });
   return { ...p, box, player: p.sp.devicePlayer('D') };
 }
+
+test('device: a longer clip carries on from where the last one stopped', async t => {
+  const run = clock(t), { player, box, to } = await device(), l = log();
+  await player.prepare();
+  let on = player.play(clipOf('a'), 2, l.on); await run(700); await on; await run(2500);
+  on = player.play(clipOf('a'), 3, { ...l.on, from: 2 }); await run(700); await on; await run(3500);
+  assert.deepEqual(l.seen, ['start', 'end', 'start', 'end']);
+  assert.equal(to('/me/player/play')[1].body.position_ms, 2000);
+  assert.ok(Math.abs(box.heard[1] - 5000) <= 200, `stopped at ${box.heard[1]} ms`);
+});
 
 test('device: plays from the start for the asked time, then pauses', async t => {
   const run = clock(t), { player, box, to, read } = await device(), l = log();
@@ -399,7 +409,7 @@ test('device: stop while starting silences a song that begins late', async t => 
 
 test('device: stop while the play command is still on its way', async t => {
   const run = clock(t), d = await device(), gate = hold(), l = log();
-  d.routes['PUT /me/player/play'] = async c => { await gate.wait; d.box.play(c.body.uris[0]); return reply(204); };
+  d.routes['PUT /me/player/play'] = async c => { await gate.wait; d.box.play(c.body.uris[0], c.body.position_ms); return reply(204); };
   d.player.play(clipOf('a'), 5, l.on);
   await run(200); d.player.stop(); await run(200); gate.open(); await run(6000);
   assert.deepEqual(l.seen, []); assert.equal(d.box.playing(), false);
@@ -418,7 +428,7 @@ test('device: a command told to wait (429) is dropped after stop', async t => {
   const run = clock(t), d = await device(), l = log();
   d.routes['PUT /me/player/play'] = reply(429, {}, { 'Retry-After': '1' });
   d.player.play(clipOf('a'), 5, l.on); await run(300); d.player.stop();
-  d.routes['PUT /me/player/play'] = c => { d.box.play(c.body.uris[0]); return reply(204); };
+  d.routes['PUT /me/player/play'] = c => { d.box.play(c.body.uris[0], c.body.position_ms); return reply(204); };
   await run(5000); assert.equal(d.box.plays, 0); assert.deepEqual(l.seen, []);
 });
 
@@ -445,7 +455,7 @@ test('device: errors are friendly and nothing keeps playing', async t => {
   const run = clock(t), d = await device();
   d.routes['PUT /me/player/play'] = reply(404);
   await assert.rejects(d.player.play(clipOf('a'), 2), /cannot find that device/);
-  d.box.dead = true; d.routes['PUT /me/player/play'] = c => { d.box.play(c.body.uris[0]); return reply(204); };
+  d.box.dead = true; d.routes['PUT /me/player/play'] = c => { d.box.play(c.body.uris[0], c.body.position_ms); return reply(204); };
   const l = log(), dead = assert.rejects(d.player.play(clipOf('a'), 2, l.on), /did not start on that device/);
   await run(11_000); await dead; assert.deepEqual(l.seen, []);
 });
@@ -477,7 +487,7 @@ async function browser({ lag, scriptFails = 0 } = {}) {
       setTimeout(() => { globalThis.Spotify = { Player }; globalThis.onSpotifyWebPlaybackSDKReady(); }, 10);
     } },
   };
-  const p = await page({ routes: { 'PUT /me/player/play': c => { sdk.order.push('put'); box.play(c.body.uris[0]); return reply(204); } } });
+  const p = await page({ routes: { 'PUT /me/player/play': c => { sdk.order.push('put'); box.play(c.body.uris[0], c.body.position_ms); return reply(204); } } });
   return { ...p, box, sdk, player: p.sp.browserPlayer() };
 }
 
