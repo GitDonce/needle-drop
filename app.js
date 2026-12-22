@@ -1,14 +1,14 @@
-import { newGame, apply, viewFor, setYear, LADDERS } from './engine.js?v=202612222211-8b0686';
-import { SONGS, GENRES, ANIME, pickHits, pickYears, pickGenres, pickAnime, mixPools, songKey } from './songs.js?v=202612222211-8b0686';
-import { norm, secondNames, showTitle } from './match.js?v=202612222211-8b0686';
-import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from './answers.js?v=202612222211-8b0686';
-import * as spotify from './spotify.js?v=202612222211-8b0686';
-import * as sound from './sound.js?v=202612222211-8b0686';
-import { Room } from './net.js?v=202612222211-8b0686';
-import { DirectRoom } from './direct.js?v=202612222211-8b0686';
-import { findChorus, guessChorus, randomSpot } from './chorus.js?v=202612222211-8b0686';
-import { html, yes } from './html.js?v=202612222211-8b0686';
-import { GAMES, gameById, NEEDED } from './modes/index.js?v=202612222211-8b0686';
+import { newGame, apply, viewFor, setYear, LADDERS } from './engine.js?v=202612222224-d12fd4';
+import { SONGS, GENRES, ANIME, pickHits, pickYears, pickGenres, pickAnime, mixPools, songKey } from './songs.js?v=202612222224-d12fd4';
+import { norm, secondNames, showTitle } from './match.js?v=202612222224-d12fd4';
+import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from './answers.js?v=202612222224-d12fd4';
+import * as spotify from './spotify.js?v=202612222224-d12fd4';
+import * as sound from './sound.js?v=202612222224-d12fd4';
+import { Room } from './net.js?v=202612222224-d12fd4';
+import { DirectRoom } from './direct.js?v=202612222224-d12fd4';
+import { findChorus, guessChorus, randomSpot } from './chorus.js?v=202612222224-d12fd4';
+import { html, yes } from './html.js?v=202612222224-d12fd4';
+import { GAMES, gameById, NEEDED } from './modes/index.js?v=202612222224-d12fd4';
 
 const $ = s => document.querySelector(s);
 const NOW = new Date().getFullYear();
@@ -50,7 +50,7 @@ function morphKids(el, next) {
 
 const blankDraft = () => ({
   mode: 'shared', names: [device.get('name') ?? '', ''], pool: 'demo', from: 1950, to: 2020,
-  mine: null, rounds: 10, ladder: 'normal', second: null, genres: device.get('genres') ?? ['rock', 'pop'],
+  mine: null, rounds: 10, ladder: 'normal', second: null, genres: device.get('genres') ?? ['rock', 'pop'], anime: device.get('anime') ?? 'top',
   game: device.get('game') ?? (device.get('start') === 'random' ? 'random' : 'classic'), opts: device.get('opts') ?? {},
 });
 const app = {
@@ -508,7 +508,7 @@ async function findSongs(d, n = songCount(d), has = null, spread = false) {
   const used = usedSongs();
   if (d.pool === 'demo') return shuffle(sound.demoTracks()).slice(0, n);
   // Every pool that is a list in the game: it can go on for as long as the game lasts.
-  const list = { hits: k => pickHits(k, used, spread), years: k => pickYears(k, d.from, Math.min(d.to + 9, NOW), used), anime: k => pickAnime(k, used), genre: k => pickGenres(k, d.genres, used) }[d.pool];
+  const list = { hits: k => pickHits(k, used, spread), years: k => pickYears(k, d.from, Math.min(d.to + 9, NOW), used), anime: k => pickAnime(k, used, d.anime === 'all'), genre: k => pickGenres(k, d.genres, used) }[d.pool];
   if (list) {
     const fresh = has ? list(Infinity).filter(s => !has.has(songKey(s))).slice(0, n + SPARE) : list(n + SPARE);
     return fresh.length || !has ? spotify.resolveSongs(fresh, n) : [];
@@ -996,7 +996,8 @@ function poolPanel(d) {
   if (!signedIn()) return html`<div class="panel" data-key="sign"><p>These songs play through Spotify, so sign in first.</p><p class="hint">Needs Spotify Premium, and your account has to be added as a user of this Spotify app.</p></div>`;
   const out = html`<button type="button" class="link" data-act="signout">Sign out of Spotify</button>`;
   if (d.pool === 'hits') return html`<div class="panel" data-key="hits"><p class="hint">A fixed list, not live: Spotify does not share a most streamed chart.</p>${out}</div>`;
-  if (d.pool === 'anime') return html`<div class="panel" data-key="anime"><p>Openings, endings and film songs. The anime and the song both count.</p>${out}</div>`;
+  if (d.pool === 'anime') return html`<div class="panel" data-key="anime"><div class="seg" role="group" aria-label="Which anime">${[['top', 'Top 250', 'on MyAnimeList'], ['all', 'All', 'more shows']].map(([id, name, note]) => html`<button type="button" data-act="animeset" data-id="${id}" aria-pressed="${yes((d.anime ?? 'top') === id)}"><b>${name}</b><small>${note}</small></button>`)}</div>
+    <p>Openings, endings and film songs. The anime and the song both count.</p>${out}</div>`;
   if (d.pool === 'genre') return html`<div class="panel" data-key="genre"><div class="genres" role="group" aria-label="Genres to include">${GENRES.map(g => html`<button type="button" data-act="genre" data-id="${g.id}" aria-pressed="${yes(d.genres.includes(g.id))}">${g.name}</button>`)}</div>
     <p class="hint">Tap as many as you like.</p>${out}</div>`;
   if (d.pool === 'both') return html`<div class="panel" data-key="both2"><p>${location.protocol === 'https:' ? 'The other player adds their top and liked songs from their own phone' : 'The other player signs in on this screen'}, once they are in the room.</p>${letIn('their')}${out}</div>`;
@@ -1242,11 +1243,11 @@ function loadGame(id) {
   if (!gameById(id) || gameById(id).classic) return Promise.reject(new Error('There is no such game.'));
   if (!loading.has(id)) {
     if (!document.querySelector(`link[data-game="${id}"]`)) {
-      const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `modes/${id}.css?v=202612222211-8b0686` });
+      const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `modes/${id}.css?v=202612222224-d12fd4` });
       link.dataset.game = id; document.head.append(link);
     }
     const again = tries[id] = (tries[id] ?? -1) + 1;   // a failed import can stay failed under the same address
-    const job = import(`./modes/${id}.js?v=202612222211-8b0686&try=${again}`).then(mode => {
+    const job = import(`./modes/${id}.js?v=202612222224-d12fd4&try=${again}`).then(mode => {
       const missing = NEEDED.filter(name => typeof mode[name] !== 'function');
       if (missing.length) throw new Error(`modes/${id}.js lacks ${missing.join(', ')}`);
       return ready[id] = mode;
@@ -1682,6 +1683,7 @@ const actions = {
     device.set('opts', opts); setDraft({ opts });
   },
   fixyear(el) { const i = Number(el.dataset.i), t = app.G?.S.tracks[i]; if (t) play?.ctx.fixYear(i, t.year + Number(el.dataset.n)); },
+  animeset(el) { device.set('anime', el.dataset.id); setDraft({ anime: el.dataset.id }); },
   rounds(el) { setDraft({ rounds: Number(el.dataset.n) }); },
   ladder(el) { setDraft({ ladder: el.dataset.id }); },
   genre(el) {

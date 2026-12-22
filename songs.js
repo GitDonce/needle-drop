@@ -1,7 +1,7 @@
 // Built-in song lists and the pickers that draw from them. No browser APIs, so tests can import it.
-import { norm, titleForms } from './match.js?v=202612222211-8b0686';
-import { GENRES as GENRE_TEXT } from './genres.js?v=202612222211-8b0686';
-import { ANIME_TEXT } from './anime.js?v=202612222211-8b0686';
+import { norm, titleForms } from './match.js?v=202612222224-d12fd4';
+import { GENRES as GENRE_TEXT } from './genres.js?v=202612222224-d12fd4';
+import { ANIME_TEXT, ANIME_TOP } from './anime.js?v=202612222224-d12fd4';
 
 // One song per line: year | title | artist; second artist
 // The year is the first release (single or album, whichever came first) of that artist's own recording.
@@ -338,10 +338,11 @@ export const GENRES = GENRE_TEXT.map(({ id, name, songs }) => ({ id, name, songs
 
 // anime.js: year | title = other spelling | artist = other spelling; second artist | anime; other name
 // `anime` holds every accepted name of the show, the usual one first. `alts` and `artistAlts` are how Spotify may write them.
+const famous = new Set(ANIME_TOP.split('\n').filter(Boolean));
 export const ANIME = ANIME_TEXT.split('\n').filter(line => line.trim()).map(line => {
   const [year, titles, who, shows] = line.split(' | ').map(part => part.trim()), [title, ...alts] = titles.split(' = ');
   const names = who.split('; ').map(name => name.split(' = '));
-  return { title, alts, artists: names.map(n => n[0]), artistAlts: names.flatMap(n => n.slice(1)), anime: shows.split('; '), year: Number(year) };
+  return { title, alts, artists: names.map(n => n[0]), artistAlts: names.flatMap(n => n.slice(1)), anime: shows.split('; '), year: Number(year), best: famous.has(shows.split('; ')[0]) };
 });
 
 // Titles and names made only of symbols normalise to nothing, so those are compared as written.
@@ -375,7 +376,8 @@ export function pickHits(n, avoid = new Set(), spread = false) {
   return freshFirst(SONGS.filter(s => s.hits), avoid, spread ? acrossDecades : shuffle).slice(0, n);
 }
 
-export const pickAnime = (n, avoid = new Set()) => freshFirst(ANIME, avoid, shuffle).slice(0, n);
+// Shows from MyAnimeList's top 250, unless `all` is asked for.
+export const pickAnime = (n, avoid = new Set(), all = false) => freshFirst(all ? ANIME : ANIME.filter(s => s.best), avoid, shuffle).slice(0, n);
 
 // The chosen genres take turns, so each gets its share. A song that belongs to two of them comes once.
 export function pickGenres(n, ids, avoid = new Set()) {

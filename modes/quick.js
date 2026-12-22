@@ -1,8 +1,8 @@
 // Quick pick: a tug of war. A song plays and both halves show the same four titles. The first right tap pulls the
 // record one step along the rope towards that player, a wrong tap locks that player out for the song.
 // From the third song in a row a player pulls double. The number beside a name counts that player's pulls. Whoever pulls the record all the way to their own end wins.
-import { norm, showTitle, secondNames } from '../match.js?v=202612222211-8b0686';
-import { SONGS, songKey, ANIME } from '../songs.js?v=202612222211-8b0686';
+import { norm, showTitle, secondNames } from '../match.js?v=202612222224-d12fd4';
+import { SONGS, songKey, ANIME } from '../songs.js?v=202612222224-d12fd4';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 
