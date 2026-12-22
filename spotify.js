@@ -1,5 +1,5 @@
 // Everything that talks to Spotify (and MusicBrainz for release years). Call init(clientId) before anything else.
-import { norm, titleForms, titleOk, artistOk, showTitle } from './match.js';
+import { norm, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612221918-6f83e4';
 
 const API = 'https://api.spotify.com/v1';
 const ACCOUNTS = 'https://accounts.spotify.com';
@@ -186,7 +186,7 @@ function toTrack(entry) {
   const images = t.album?.images ?? [];
   return {
     title: t.name, artists, year: year >= 1900 ? year : null,
-    cover: (images[1] ?? images[0])?.url ?? null, clip: { kind: 'spotify', uri: t.uri },
+    cover: (images[1] ?? images[0])?.url ?? null, clip: { kind: 'spotify', uri: t.uri, ...(t.duration_ms > 0 && { length: Math.round(t.duration_ms / 1000) }) },
   };
 }
 

@@ -1,6 +1,6 @@
 // The rules. State is plain JSON, so it can be saved, restored and sent between phones.
-import { norm, titleForms, titleOk, artistOk, showTitle } from './match.js';
-import { SONGS } from './songs.js';
+import { norm, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612221918-6f83e4';
+import { SONGS } from './songs.js?v=202612221918-6f83e4';
 
 export const LADDERS = { easy: [5, 10, 15, 20, 30], normal: [2, 5, 10, 20, 30], hard: [1, 2, 4, 8, 16] };
 export const POINTS = [100, 80, 60, 40, 20];   // for the title, and again for the artist
@@ -90,9 +90,13 @@ export function apply(S, p, a) {
       r.passed[p] = !r.passed[p];
       if (r.passed[0] && r.passed[1]) passSong(S);
       return true;
-    case 'more':
+    case 'more': {
       if (!shared || S.phase !== 'listen' || !r.heard) return false;
-      advance(S); return true;
+      const { passed } = r;
+      advance(S);
+      if (S.phase === 'listen') r.passed = passed;   // who passed is out until they take it back
+      return true;
+    }
     case 'guess':
       if (shared) {
         if (S.phase !== 'answer' || r.turn !== p) return false;
