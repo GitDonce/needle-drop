@@ -1,7 +1,7 @@
 // The games on offer, in the order of the picker. No browser APIs, so tests can import it.
 // Classic and Random spot (`classic: true`) live in engine.js and app.js, and are the ones for two phones too. Every other game is one file, modes/<id>.js with modes/<id>.css,
 // that is only loaded once somebody picks it: a game that fails to load cannot break the others.
-import { html } from '../html.js?v=202612222043-d84e72';
+import { html } from '../html.js?v=202612222056-777ea9';
 
 const INK = '#14110f', TOMATO = '#ff5a3c', COBALT = '#1f3fd6', YELLOW = '#ffd23f';
 const year = (x, y, text, size = 13, fill = INK) => html`<text x="${x}" y="${y}" text-anchor="middle" font-family="'Dela Gothic One','Arial Black',sans-serif" font-size="${size}" fill="${fill}">${text}</text>`;
@@ -18,6 +18,31 @@ export const GAMES = [
     art: picture(YELLOW, html`<path d="M12 42h136" stroke="${INK}" stroke-width="5" stroke-linecap="round" opacity=".25"/>
       ${[8, 20, 12, 28, 16, 34, 22, 40, 26, 14, 32, 18, 10].map((h, i) => html`<rect x="${14 + i * 10.5}" y="${42 - h / 2}" width="5" height="${h}" rx="2.5" fill="${i >= 7 ? TOMATO : INK}"/>`)}
       <path d="M86 6v72" stroke="${INK}" stroke-width="3"/><path d="M78 4h16l-8 11z" fill="${INK}"/>`) },
+  { id: 'bomb', name: 'Bomb', line: 'Name the song to pass the bomb before it blows',
+    how: 'One of you holds a bomb with a hidden fuse. A song plays: tap the right one of four titles and the bomb goes to the other player with a new song. A wrong tap burns 3 seconds. If it blows up on you, you lose a life. Last one alive wins.',
+    art: picture(TOMATO, html`<path d="M0 42h160v42H0z" fill="${COBALT}"/><path d="M92 26c2-12 12-18 26-14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+      <rect x="80" y="20" width="20" height="12" rx="3" transform="rotate(12 90 26)" fill="${INK}"/><circle cx="80" cy="50" r="26" fill="${INK}" stroke="#fff" stroke-width="3"/>
+      <ellipse cx="72" cy="50" rx="5" ry="7" fill="#fff"/><ellipse cx="89" cy="50" rx="5" ry="7" fill="#fff"/><circle cx="73" cy="52" r="2.5" fill="${INK}"/><circle cx="88" cy="52" r="2.5" fill="${INK}"/>
+      <path d="m120 2 3 7 8-2-4 7 6 5-8 1 1 8-6-5-6 5 1-8-8-1 6-5-4-7 8 2z" fill="${YELLOW}" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`) },
+  { id: 'bluff', name: 'Bluff', line: 'Only one of you sees the song. Truth or lie?',
+    how: 'In turn one of you lifts the phone and sees the song and two false ones. Say one of them, lay the phone down and play it. The other says True or Lie. Fooled: 2, with a lie 3. Seen through: 2, plus 1 for the real song. First to 10.',
+    art: picture(TOMATO, html`<rect x="58" y="38" width="96" height="13" rx="6.5" fill="#ffb21f" stroke="${INK}" stroke-width="3.5"/>
+      <circle cx="52" cy="42" r="31" fill="${YELLOW}" stroke="${INK}" stroke-width="4"/>
+      <circle cx="40" cy="35" r="7.5" fill="#fff" stroke="${INK}" stroke-width="2.5"/><circle cx="62" cy="35" r="7.5" fill="#fff" stroke="${INK}" stroke-width="2.5"/>
+      <circle cx="43" cy="36" r="3.2" fill="${INK}"/><circle cx="65" cy="36" r="3.2" fill="${INK}"/>
+      <path d="M38 58q12 7 25 -3" fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>
+      <rect x="104" y="8" width="44" height="20" rx="6" fill="#fff"/><path d="M112 26l-4 9 12-8z" fill="#fff"/>
+      <path d="m118 18 5 5 9-10" fill="none" stroke="${COBALT}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`) },
+  { id: 'cover', name: 'Blurry cover', line: 'The album cover clears up while the song plays',
+    how: 'The cover starts as a few huge pixels and gets sharper while the song plays. Know it? Slam your side and pick the title from four. Early is worth 5 points, late only 1. A wrong pick locks you out of that song.',
+    art: picture(INK, html`<g transform="rotate(-12 74 42)"><rect x="41" y="9" width="66" height="66" rx="4" fill="#fff"/>
+      ${[TOMATO, YELLOW, COBALT, YELLOW, COBALT, TOMATO, COBALT, '#fff', YELLOW].map((c, i) => html`<rect x="${45 + i % 3 * 19.4}" y="${13 + Math.floor(i / 3) * 19.4}" width="19.4" height="19.4" fill="${c}"/>`)}</g>
+      ${[0, 1, 2, 3, 4].map(i => html`<rect x="134" y="${13 + i * 12}" width="9" height="9" rx="2" fill="${YELLOW}" opacity="${i ? 1 : .3}"/>`)}`) },
+  { id: 'team', name: 'Together', line: 'You two against the game. Beat your record',
+    how: 'You are one team. Each song, one of you picks the title and the other the year, in 12 seconds. Then you swap. Both right builds the combo up to x5. Both wrong costs one of three hearts. Every fifth song is a boss. Beat your record.',
+    art: picture(COBALT, html`<path d="M0 42h160v42H0z" fill="${TOMATO}"/><rect y="27" width="160" height="30" fill="${INK}"/><path d="M18 27h124" stroke="${YELLOW}" stroke-width="4"/>
+      ${[52, 80, 108].map((x, i) => html`<path transform="translate(${x - 11} 31) scale(.92)" d="M12 21C5 15.5 2 12 2 8.2 2 5.3 4.2 3 7 3c2 0 3.8 1 5 2.9C13.2 4 15 3 17 3c2.8 0 5 2.3 5 5.2 0 3.8-3 7.3-10 12.8z" fill="${i < 2 ? TOMATO : 'none'}" stroke="#fff" stroke-width="2"/>`)}
+      <rect x="112" y="62" width="36" height="16" rx="5" fill="${YELLOW}"/>${year(130, 74.5, 'x3', 12)}`) },
   { id: 'timeline', name: 'Timeline', line: 'Put each song in the right place in your row of years',
     how: 'Take turns. A song plays and you put it where it belongs in your row of years. Right: the card is yours. Wrong: the other player may steal it into their row. The first full row wins.',
     art: picture(COBALT, html`<path d="M10 62h140" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".5"/>

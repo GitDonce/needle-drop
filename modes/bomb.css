@@ -1,0 +1,109 @@
+/* Bomb: the bomb lies on a track down the left edge and slides to whoever holds it. Every class starts with "bomb". */
+.table.bomb { --rec: clamp(84px, 26vw, 108px); --edge: 7px; --rail: calc(var(--rec) + 2 * var(--edge)); --travel: min(19dvh, 150px); --beat: 1s; }
+.table.bomb, .table.bomb * { touch-action: none; }
+.table.bomb.bomb-l1 { --beat: .5s; } .table.bomb.bomb-l2 { --beat: .25s; } .table.bomb.bomb-l3 { --beat: .125s; }
+
+/* the halves: a line of words at the seam, four titles or one big word, the name at the outer edge */
+.bomb-half { padding: 5px 10px calc(10px + var(--bottom)) var(--rail); gap: 6px; align-items: stretch; text-align: left; }
+.bomb-half.p1 { padding: 5px var(--rail) calc(10px + var(--top)) 10px; }
+.bomb-say { flex: none; height: 22px; font: 400 15px/22px var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 44px; }
+.p1 .bomb-say { padding: 0 0 0 44px; text-align: right; }
+.bomb-half .who { flex: none; min-height: 44px; }
+.bomb-half .who .nick { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bomb-half .who > b { min-width: 22px; text-align: right; }
+.bomb-half .who > b::after { content: ' passed'; font: 500 12px/1 var(--body); }
+
+/* lives are little bombs */
+.bomb-lives { display: flex; gap: 5px; flex: none; }
+.bomb-lives i { position: relative; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 2px currentColor; opacity: .4; }
+.bomb-lives i.has { opacity: 1; box-shadow: none; background: var(--ink); }
+.p1 .bomb-lives i.has { background: #fff; }
+.bomb-lives i.has::before { content: ''; position: absolute; left: 9px; top: -5px; width: 6px; height: 7px; border-radius: 2px 5px 0 0; border: solid var(--yellow); border-width: 2.5px 2.5px 0 0; }
+.bomb-lives i.going { opacity: 1; animation: bomb-lost .9s 1.3s both; background: var(--yellow); box-shadow: none; }
+@keyframes bomb-lost { 0% { transform: scale(1); } 35% { transform: scale(2.1); background: var(--yellow); } 100% { transform: scale(1); background: transparent; box-shadow: inset 0 0 0 2px currentColor; opacity: .4; } }
+
+.bomb-opts { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 6px; align-content: center; }
+.bomb-opt { min-height: 44px; max-height: 96px; padding: 2px 12px 4px; border-radius: 12px; background: #fff; color: var(--ink); text-align: left; display: grid; align-content: center; box-shadow: inset 0 -3px 0 #14110f2e; animation: bomb-in .34s both; }
+.bomb-opt:nth-child(2) { animation-delay: .03s; } .bomb-opt:nth-child(3) { animation-delay: .06s; } .bomb-opt:nth-child(4) { animation-delay: .09s; }
+.bomb-opt b { font: 700 16px/1.12 var(--body); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.bomb-opt b.long { font-size: 14px; line-height: 1.06; }
+.bomb-opt small { font-size: 13px; line-height: 1.25; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bomb-opt:active:not(:disabled) { background: var(--yellow); }
+#app.settling .bomb-opt { opacity: .6; }
+.bomb-opt.bomb-no { background: var(--ink); color: #fff; opacity: .4; box-shadow: none; animation: bomb-shake .4s both; }
+.bomb-opt.bomb-no b { text-decoration: line-through; text-decoration-thickness: 2px; } .bomb-opt.bomb-no small { color: inherit; }
+@keyframes bomb-in { from { opacity: 0; transform: translateX(-26px) scale(.92); } }
+@keyframes bomb-shake { 20% { transform: translateX(-9px); } 45% { transform: translateX(8px); } 70% { transform: translateX(-5px); } }
+@keyframes bomb-drop { from { transform: scale(.4); opacity: 0; } }
+
+.bomb-wait { flex: 1; min-height: 0; display: grid; gap: 6px; align-content: center; }
+.bomb-wait .ready { font-size: 27px; margin-bottom: 4px; }
+.bomb-wait p { font-size: 16px; line-height: 1.3; font-weight: 500; }
+.bomb-wait i { height: 100%; max-height: 82px; min-height: 44px; border-radius: 12px; background: currentColor; opacity: .13; }
+.bomb-wait:has(i) { grid-auto-rows: minmax(0, 1fr); }
+
+/* the half without the bomb: one big word, and it starts to tremble when the end is near */
+.bomb-safe { flex: 1; min-height: 0; display: grid; gap: 6px; align-content: center; animation: bomb-drop .4s var(--pop) both; }
+.bomb-safe b { font: 400 clamp(40px, 15vw, 64px)/1 var(--display); justify-self: start; }
+.bomb-safe small { font-size: 16px; line-height: 1.3; font-weight: 500; }
+.bomb-safe.bomb-fear b { animation: bomb-jitter var(--beat) linear infinite; }
+.bomb-live.bomb-l3 .bomb-opts { animation: bomb-jitter var(--beat) linear infinite; }
+@keyframes bomb-jitter { 25% { transform: translate(-2px, 1px); } 75% { transform: translate(2px, -1px); } }
+
+/* the answer, on both halves, with the tap for the next bomb */
+.bomb-answer { flex: 1; min-height: 0; display: grid; gap: 8px; align-content: center; }
+.bomb-card { background: #fff; color: var(--ink); border-radius: 14px; padding: 10px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; animation: bomb-drop .45s var(--pop) both; }
+.bomb-card img, .bomb-disc { width: 54px; height: 54px; border-radius: 4px; object-fit: cover; display: block; }
+.bomb-card b { display: block; font: 400 17px/1.12 var(--display); overflow-wrap: anywhere; } .bomb-card b.long { font-size: 14px; }
+.bomb-card span:not(.bomb-disc) { display: block; font-size: 14px; line-height: 1.3; margin-top: 4px; overflow-wrap: anywhere; }
+.bomb-card i { font: 400 13px/1 var(--display); font-style: normal; background: var(--mist); padding: 3px 6px 4px; border-radius: 6px; margin-right: 6px; }
+.bomb-answer.bomb-mine .bomb-card { box-shadow: 0 0 0 4px var(--ink); }
+.bomb-reveal .bomb-say { height: auto; min-height: 26px; font-size: 21px; line-height: 1.12; white-space: normal; padding-top: 3px; }
+.p1 .bomb-next { background: #fff; color: var(--ink); }
+
+/* the track and the bomb */
+.bomb-rail { position: absolute; inset: 0 auto 0 0; width: var(--rail); pointer-events: none; }
+.bomb-track { position: absolute; left: calc(50% - 3px); width: 6px; top: calc(50% - var(--travel)); bottom: calc(50% - var(--travel)); border-radius: 3px;
+  background: repeating-linear-gradient(var(--ink) 0 7px, transparent 7px 14px); opacity: .55; }
+.bomb-track::before, .bomb-track::after { content: ''; position: absolute; left: 50%; width: calc(var(--rec) * .62); aspect-ratio: 1; border-radius: 50%; translate: -50% 0; border: 3px dashed var(--ink); }
+.bomb-track::before { top: calc(var(--rec) * -.31); } .bomb-track::after { bottom: calc(var(--rec) * -.31); }
+.bomb-puck { position: absolute; left: var(--edge); top: calc(50% - var(--rec) / 2); width: var(--rec); height: var(--rec); pointer-events: auto;
+  translate: 0 calc(var(--to) * var(--travel)); rotate: calc((1 - var(--to)) * 90deg); transition: translate .5s var(--pop), rotate .5s var(--pop); }
+.bomb-ball { display: block; width: 100%; height: 100%; padding: 0; background: none; border-radius: 50%; }
+.bomb-ball svg, .bomb-burst svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.bomb-skin { fill: var(--ink); stroke: #fff; stroke-width: 3; }
+.bomb-heat { fill: var(--tomato); opacity: 0; }
+.bomb-idle svg { animation: bomb-invite 1.1s ease-in-out infinite; }
+.bomb-off svg { animation: none; opacity: .75; }
+.bomb-lit svg { transform-origin: 48% 59%; animation: bomb-wobble var(--beat) ease-in-out infinite; }
+.bomb-l2 .bomb-heat, .bomb-l3 .bomb-heat { animation: bomb-glow var(--beat) linear infinite; }
+.bomb-brow { opacity: 0; } .bomb-l2 .bomb-brow, .bomb-l3 .bomb-brow { opacity: 1; }
+.bomb-spark { transform-origin: 87px 9px; animation: bomb-flicker .16s steps(2) infinite; }
+.bomb-dot { animation: bomb-blink .9s calc(var(--i) * .15s) infinite; }
+@keyframes bomb-invite { 50% { transform: scale(1.08); } }
+@keyframes bomb-wobble { 0%, 100% { transform: rotate(-7deg) scale(1); } 50% { transform: rotate(7deg) scale(1.05); } }
+@keyframes bomb-glow { 0%, 100% { opacity: 0; } 50% { opacity: .75; } }
+@keyframes bomb-flicker { from { transform: scale(.7) rotate(0deg); } to { transform: scale(1.15) rotate(26deg); } }
+@keyframes bomb-blink { 0%, 100% { opacity: .25; } 40% { opacity: 1; } }
+.bomb-cut { position: absolute; left: 50%; top: 50%; font: 400 22px/1 var(--display); background: var(--yellow); color: var(--ink); padding: 5px 8px 6px; border-radius: 8px; white-space: nowrap; pointer-events: none;
+  animation: bomb-cut 1s both; }
+@keyframes bomb-cut { 0% { transform: translate(-50%, -50%) scale(.3); opacity: 0; } 20% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; } 70% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -120%) scale(.9); opacity: 0; } }
+.bomb-burst { width: 100%; height: 100%; animation: bomb-burst .7s 1.25s var(--pop) both; }
+@keyframes bomb-burst { 0% { transform: scale(.1) rotate(-40deg); opacity: 0; } 55% { transform: scale(1.7) rotate(8deg); opacity: 1; } 100% { transform: scale(1.15) rotate(0deg); opacity: 1; } }
+.bomb-seam { position: absolute; right: 8px; top: calc(50% - 22px); z-index: 2; }
+.table.bomb .trouble { z-index: 5; }
+
+/* the end */
+.bomb-final { display: grid; gap: 8px; }
+.bomb-final p { font-weight: 500; }
+.bomb-sum { display: flex; flex-wrap: wrap; gap: 6px; }
+.bomb-sum span { padding: 5px 10px; border-radius: 8px; font-size: 14px; }
+.bomb-sum .p0 { background: var(--tomato); color: var(--ink); } .bomb-sum .p1 { background: var(--cobalt); color: #fff; }
+
+@media (max-height: 600px) { .bomb-wait p, .bomb-safe small { font-size: 14px; } }
+@media (max-height: 700px) { .bomb-opt:has(b.long) small { font-size: 12px; line-height: 1.15; } }
+@media (min-height: 760px) {
+  .bomb-opt b { font-size: 18px; } .bomb-opt b.long { font-size: 16px; } .bomb-opt small { font-size: 14px; }
+  .bomb-card { padding: 14px; } .bomb-card img, .bomb-disc { width: 72px; height: 72px; } .bomb-card b { font-size: 20px; } .bomb-card b.long { font-size: 16px; }
+  .bomb-answer { gap: 12px; } .bomb-say { margin-top: 4px; }
+}

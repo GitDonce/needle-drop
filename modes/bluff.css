@@ -1,0 +1,107 @@
+/* Bluff: a face with a nose that grows. Every class starts with "bluff". */
+.table.bluff { --rec: clamp(84px, 25vw, 108px); }
+.table.bluff, .table.bluff * { touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }      /* a held finger must stay a held finger */
+
+/* the face */
+.bluff-mug { display: block; width: 100%; overflow: visible; }
+.bluff-nose { transform-box: fill-box; transform-origin: left center; transform: scaleX(0); }
+.bluff-lids { opacity: 0; }
+.bluff-asleep .bluff-eyes { opacity: 0; } .bluff-asleep .bluff-lids { opacity: 1; }
+.bluff-shifty .bluff-pupils { animation: bluff-shift 2.6s ease-in-out infinite; }
+.bluff-long .bluff-nose { transform: scaleX(1); animation: bluff-grow .9s .5s var(--pop) backwards; }
+.bluff-long .bluff-stub { opacity: 0; animation: bluff-stub .01s .5s backwards; }
+.bluff-long .bluff-mouth { d: path('M32 70q17 9 34 -3'); }
+@keyframes bluff-shift { 0%, 18%, 100% { transform: translateX(-4px); } 30%, 62% { transform: translateX(4px); } 74% { transform: translateX(-4px); } }
+@keyframes bluff-grow { from { transform: scaleX(.22); } }
+@keyframes bluff-stub { from { opacity: 1; } }
+
+/* the liar's own screen: the whole phone, turned to the liar */
+.bluff-seat { position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; padding: calc(12px + var(--top)) 14px calc(14px + var(--bottom)); }
+.bluff-seat.far { padding: calc(12px + var(--bottom)) 14px calc(14px + var(--top)); }
+.bluff-top { display: flex; align-items: start; gap: 10px; }
+.bluff-top > div { flex: 1; min-width: 0; }
+.bluff-top h1 { font-size: clamp(24px, 7.6vw, 32px); overflow-wrap: anywhere; }
+.bluff-top p { font-weight: 700; font-size: 17px; margin-top: 4px; }
+.bluff-shut { display: grid; align-content: center; justify-items: center; gap: 6px; text-align: center; }
+.bluff-shut .bluff-mug { width: min(62vw, 30dvh, 250px); margin: 0 0 8px 12%; animation: bluff-nod 3s ease-in-out infinite; }
+.bluff-shut p { font-size: 16px; line-height: 1.3; font-weight: 500; max-width: 300px; }
+@keyframes bluff-nod { 50% { transform: translateY(5px) rotate(-3deg); } }
+.bluff-hold { min-height: 76px; border-radius: 20px; background: var(--ink); color: #fff; font: 400 22px/1 var(--display); box-shadow: 0 6px 0 #14110f55; transition: transform .1s, box-shadow .1s; }
+.bluff-peek:not(:has(.bluff-down)) .bluff-hold { animation: bluff-call 1.4s ease-in-out infinite; }
+.bluff-hold.bluff-down { background: var(--yellow); color: var(--ink); transform: translateY(5px); box-shadow: 0 1px 0 #14110f55; }
+@keyframes bluff-call { 50% { transform: scale(1.03); } }
+
+.bluff-hand { display: grid; grid-auto-rows: minmax(0, auto); gap: 8px; align-content: end; padding-bottom: 4px; }
+.bluff-ask { font: 400 17px/1.2 var(--display); }
+.bluff-pick { position: relative; min-height: 64px; max-height: 104px; padding: 22px 12px 8px; border-radius: 14px; background: #fff; color: var(--ink); text-align: left; display: grid; align-content: center;
+  box-shadow: inset 0 -3px 0 #14110f2e; animation: bluff-in .3s var(--pop) both; }
+.bluff-pick:nth-child(3) { animation-delay: .04s; } .bluff-pick:nth-child(4) { animation-delay: .08s; }
+.bluff-pick i { position: absolute; left: 12px; top: 0; font: 700 12px/1 var(--body); font-style: normal; background: var(--ink); color: #fff; padding: 4px 8px 5px; border-radius: 0 0 8px 8px; }
+.bluff-pick.bluff-real { box-shadow: inset 0 0 0 4px var(--yellow), inset 0 -3px 0 #14110f2e; }
+.bluff-pick.bluff-real i { background: var(--yellow); color: var(--ink); }
+.bluff-pick:active { background: var(--yellow); }
+.bluff-pick b, .bluff-opt b, .bluff-card b { font: 700 17px/1.12 var(--body); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.bluff-pick b.long, .bluff-opt b.long, .bluff-card b.long { font-size: 14px; line-height: 1.08; }
+.bluff-pick small, .bluff-opt small, .bluff-card small { font-size: 13px; line-height: 1.25; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@keyframes bluff-in { from { opacity: 0; transform: scale(.9); } }
+
+/* the table: both halves read the claim, one of them judges it */
+.bluff-half { gap: 7px; align-items: stretch; text-align: left; padding-left: 12px; padding-right: 12px; }
+.bluff-says { flex: none; font: 400 16px/1.15 var(--display); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bluff-card { position: relative; flex: 0 1 auto; min-height: 58px; margin-top: 7px; background: #fff; color: var(--ink); border-radius: 16px; padding: 8px 14px 10px; display: grid; align-content: center; box-shadow: 0 5px 0 #14110f40; rotate: -1.2deg; animation: bluff-in .35s var(--pop) both; }
+.bluff-card::before { content: ''; position: absolute; top: -8px; right: 44px; width: 20px; height: 20px; background: inherit; rotate: 45deg; border-radius: 3px; }
+.p1 .bluff-card::before { right: auto; left: 44px; }
+.bluff-card b { position: relative; font: 400 19px/1.12 var(--display); } .bluff-card b.long { font: 400 15px/1.1 var(--display); }
+.bluff-card.bluff-struck { opacity: .6; } .bluff-card.bluff-struck b { text-decoration: line-through; text-decoration-thickness: 2px; }
+.bluff-half .bluff-ask { flex: 1; min-height: 0; display: grid; align-content: center; font-size: 18px; text-align: center; }
+.bluff-guess .bluff-half .bluff-ask { animation: bluff-in .3s both; }
+.bluff-verdict { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; }
+.bluff-say { height: 100%; min-height: 48px; max-height: 96px; border-radius: 16px; font: 400 24px/1 var(--display); background: #fff; color: var(--ink); box-shadow: 0 0 0 3px var(--ink), 0 5px 0 3px var(--ink); animation: bluff-in .3s var(--pop) both; }
+.bluff-say.bluff-lie { background: var(--ink); color: #fff; box-shadow: 0 0 0 3px #fff, 0 5px 0 3px #fff; animation-delay: .05s; }
+.bluff-say:active { background: var(--yellow); color: var(--ink); }
+.bluff-two { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, auto); gap: 6px; align-content: center; }
+.bluff-two .bluff-ask { flex: none; display: block; font-size: 15px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bluff-opt { min-height: 48px; max-height: 84px; padding: 4px 12px 6px; border-radius: 12px; background: #fff; color: var(--ink); text-align: left; display: grid; align-content: center; box-shadow: inset 0 -3px 0 #14110f2e; animation: bluff-in .3s var(--pop) both; }
+.bluff-opt:active { background: var(--yellow); }
+.bluff-bonus .bluff-half:has(.bluff-two) .bluff-says { display: none; }
+#app.settling .bluff-say, #app.settling .bluff-opt, #app.settling .bluff-pick { opacity: .7; }
+.bluff-half .who { flex: none; min-height: 36px; }
+.bluff-half .who .nick { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.bluff-half .who > b { margin-left: auto; }
+.bluff-tag { flex: none; font: 700 12px/1 var(--body); font-style: normal; background: var(--yellow); color: var(--ink); padding: 5px 7px; border-radius: 6px; }
+
+.bluff-deck { grid-template-columns: 1fr var(--rec) 1fr; }
+.bluff-deck .menu { justify-self: start; margin-left: 8px; }
+.bluff-rec { width: var(--rec); } .bluff-rec .record { width: 100%; }
+.bluff-rec .label b { font-size: 20px; }
+.bluff-face { width: min(26vw, 104px); justify-self: end; margin-right: 2px; pointer-events: none; }
+.bluff-face.far { rotate: none; transform: scaleY(-1); }      /* upside down for the far liar, the nose still points off the table */
+.table.bluff .trouble { z-index: 5; }
+
+/* the answer */
+.bluff-reveal .sheet { gap: 10px; }
+.bluff-line { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 14px; background: var(--mist); color: var(--ink); }
+.bluff-line.p0 { background: var(--tomato); } .bluff-line.p1 { background: var(--cobalt); color: #fff; }
+.bluff-line b { display: block; font: 400 19px/1.15 var(--display); overflow-wrap: anywhere; }
+.bluff-line span { display: block; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+.bluff-line q { font-weight: 700; }
+.bluff-line em { font: 400 26px/1 var(--display); font-style: normal; background: var(--yellow); color: var(--ink); padding: 6px 8px 8px; border-radius: 10px; rotate: -6deg; animation: bluff-stamp .45s .9s var(--pop) backwards; }
+@keyframes bluff-stamp { from { opacity: 0; transform: scale(2.4); } }
+.bluff-score { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bluff-score > div { border-radius: 12px; padding: 6px 12px; min-width: 0; display: flex; align-items: baseline; gap: 6px; }
+.bluff-score .nick { flex: 1; min-width: 0; font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bluff-score b { font: 400 24px/1 var(--display); } .bluff-score small { font-size: 12px; }
+
+/* the end */
+.bluff-final { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; align-items: center; }
+.bluff-final p { font-weight: 500; }
+
+@media (max-height: 600px) {
+  .bluff-shut p { font-size: 14px; } .bluff-pick { padding-top: 20px; min-height: 58px; } .bluff-hold { min-height: 64px; }
+  .bluff-says { font-size: 14px; } .bluff-half { gap: 5px; } .bluff-card { min-height: 48px; padding: 4px 12px 6px; } .bluff-card b { font-size: 16px; } .bluff-opt b { font-size: 15px; } .bluff-half .bluff-ask { font-size: 15px; }
+  .bluff-opt { padding: 2px 10px 3px; min-height: 44px; }
+}
+@media (min-height: 760px) {
+  .bluff-half { gap: 12px; } .bluff-says { font-size: 19px; } .bluff-card { padding: 16px 16px 18px; } .bluff-card b { font-size: 24px; } .bluff-card b.long { font-size: 18px; } .bluff-pick b, .bluff-opt b { font-size: 19px; } .bluff-pick b.long, .bluff-opt b.long { font-size: 16px; }
+  .bluff-card small, .bluff-pick small, .bluff-opt small { font-size: 14px; } .bluff-half .bluff-ask { font-size: 22px; } .bluff-two .bluff-ask { font-size: 17px; } .bluff-pick { min-height: 84px; } .bluff-hand { gap: 12px; } .bluff-say { font-size: 28px; }
+}

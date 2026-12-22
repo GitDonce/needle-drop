@@ -1,0 +1,87 @@
+/* Blurry cover: the cover turns slowly on a dark band between the two halves. Every class starts with "cover". */
+.table.cover { --stage: clamp(160px, 32dvh, 280px); --side: calc(var(--stage) * .64); --shade: color-mix(in srgb, var(--ink) 22%, transparent); }
+.table.cover, .table.cover * { touch-action: none; }      /* two fingers at once must stay two taps, never a pinch */
+
+/* the halves: a line of words at the seam, the big button, the name at the outer edge */
+.cover-half { padding: 6px 10px calc(8px + var(--bottom)); gap: 6px; align-items: stretch; text-align: left; }
+.cover-half.p1 { padding-bottom: calc(8px + var(--top)); }
+.cover-say { flex: none; height: 22px; font: 400 15px/22px var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.cover-half .who { flex: none; min-height: 44px; }
+.cover-half .who .nick { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cover-pass { flex: none; min-width: 64px; background: none; color: inherit; box-shadow: inset 0 0 0 2px currentColor; }
+
+.cover-buzz { flex: 1; min-height: 44px; border-radius: 22px; background: var(--paper); color: var(--ink); display: grid; align-content: center; justify-items: center; gap: 8px;
+  box-shadow: inset 0 -7px 0 var(--shade), 0 0 0 3px var(--ink); animation: cover-in .35s var(--pop) both; }
+.cover-buzz > b { font: 400 clamp(24px, 8.4vw, 34px)/1 var(--display); }
+.cover-buzz:active:not(:disabled) { background: var(--yellow); translate: 0 3px; box-shadow: inset 0 -3px 0 var(--shade), 0 0 0 3px var(--ink); }
+.cover-pts { display: flex; align-items: center; gap: 6px; font: 700 15px/1 var(--body); animation: cover-drop .5s var(--pop) both; }
+.cover-pts i { font: 400 20px/1 var(--display); font-style: normal; background: var(--yellow); color: var(--ink); min-width: 34px; padding: 5px 6px 7px; border-radius: 10px; text-align: center; box-shadow: 0 0 0 2px var(--ink); }
+.cover-buzz:disabled { opacity: .45; box-shadow: 0 0 0 3px var(--ink); animation: none; }
+.cover-out .cover-buzz { animation: cover-shake .4s both; }
+.cover-hold .cover-buzz .cover-pts, .cover-out .cover-buzz .cover-pts { visibility: hidden; }
+
+.cover-wait { flex: 1; min-height: 0; display: grid; gap: 6px; align-content: center; text-align: center; }
+.cover-wait .ready { font-size: 27px; }
+.cover-wait p { font-size: 16px; line-height: 1.3; font-weight: 500; }
+.cover-wait i { height: 100%; min-height: 44px; border-radius: 22px; background: currentColor; opacity: .13; }
+.cover-wait:has(i) { grid-auto-rows: minmax(0, 1fr); align-content: stretch; }
+
+/* four titles for the one who slammed, and the six seconds as a line that runs out */
+.cover-opts { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 6px; }
+.cover-opt { min-width: 0; min-height: 44px; padding: 2px 8px 4px; border-radius: 12px; background: var(--paper); color: var(--ink); text-align: left; display: grid; align-content: center;
+  box-shadow: inset 0 -3px 0 var(--shade); animation: cover-in .3s both; }
+.cover-opt b { font: 700 15px/1.1 var(--body); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.cover-opt b.long { font-size: 13px; line-height: 1.06; }
+.cover-opt small { font-size: 12px; line-height: 1.25; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cover-opt:active:not(:disabled) { background: var(--yellow); }
+#app.settling .cover-opt { opacity: .6; }
+.cover-opt.cover-no { background: var(--ink); color: var(--paper); opacity: .5; box-shadow: none; }
+.cover-opt.cover-no b { text-decoration: line-through; text-decoration-thickness: 2px; } .cover-opt.cover-no small { color: inherit; }
+.cover-clock { position: absolute; left: 0; right: 0; top: 0; height: 6px; background: var(--yellow); transform-origin: left; animation: cover-run var(--span, 6s) linear both; }
+@keyframes cover-run { to { transform: scaleX(0); } }
+@keyframes cover-in { from { opacity: 0; transform: scale(.9); } }
+@keyframes cover-drop { from { transform: scale(.4) rotate(-12deg); opacity: 0; } }
+@keyframes cover-shake { 20% { transform: translateX(-9px); } 45% { transform: translateX(8px); } 70% { transform: translateX(-5px); } }
+
+/* the middle: the cover as big pixels. It turns slowly, so nobody has the better side; with calm motion it lies sideways. */
+.cover-stage { flex: none; height: var(--stage); position: relative; display: grid; place-items: center; background: var(--ink); color: var(--paper); overflow: hidden; z-index: 1; }
+.cover-stage .menu { position: absolute; left: 8px; top: calc(50% - 22px); z-index: 2; }
+.cover-turn { width: var(--side); aspect-ratio: 1; rotate: 90deg; animation: cover-spin 26s linear infinite; border-radius: 4px; background: var(--soft); box-shadow: 0 0 0 4px var(--paper), 0 0 0 7px var(--shade); }
+@keyframes cover-spin { to { transform: rotate(360deg); } }
+.cover-art { display: block; width: 100%; height: 100%; border-radius: 3px; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; }
+.cover-pick .cover-turn, .cover-quiet .cover-turn { animation-play-state: paused; }
+.cover-pick .cover-turn { box-shadow: 0 0 0 4px var(--yellow), 0 0 0 7px var(--shade); }
+.cover-ready .cover-turn { visibility: hidden; }
+.cover-look.cover-quiet .cover-turn { opacity: .35; }
+.cover-rec { position: absolute; inset: 0; display: grid; place-items: center; }
+.cover-rec .record { width: calc(var(--stage) - 28px); }
+.cover-look .cover-rec .record { width: calc(var(--stage) * .56); }
+.cover-pips { position: absolute; right: 14px; top: 50%; translate: 0 -50%; display: grid; gap: 7px; }
+.cover-pips i { width: 16px; height: 16px; border-radius: 4px; background: var(--yellow); transition: scale .3s var(--pop), opacity .3s; }
+.cover-pips i.cover-spent { opacity: .22; scale: .6; }
+.cover-pips i.cover-now { animation: cover-beat 1s ease-in-out infinite; }
+.cover-quiet .cover-pips i.cover-now { animation: none; }
+@keyframes cover-beat { 50% { scale: 1.3; } }
+.table.cover .trouble { z-index: 5; }
+
+/* the answer */
+.cover-line { font: 400 19px/1.2 var(--display); display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 5px 12px 5px 5px; border-radius: 14px; background: var(--mist); width: fit-content; min-height: 42px; }
+.cover-line:not(:has(b)) { padding-left: 12px; }
+.cover-line.cover-by0 { background: var(--tomato); } .cover-line.cover-by1 { background: var(--cobalt); color: var(--paper); }
+.cover-line b { font-weight: 400; background: var(--yellow); color: var(--ink); padding: 4px 8px 6px; border-radius: 10px; animation: cover-drop .5s var(--pop) both; }
+.cover-scores { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.cover-scores span { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 10px; border-radius: 10px; font-weight: 700; }
+.cover-scores span.p0 { background: var(--tomato); color: var(--ink); } .cover-scores span.p1 { background: var(--cobalt); color: var(--paper); }
+.cover-scores i { font-style: normal; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cover-scores b { font: 400 22px/1 var(--display); }
+.cover-scores small { flex: none; color: var(--soft); }
+.cover-ran { font-weight: 500; }
+
+@media (max-height: 600px) {
+  .cover-wait p { font-size: 14px; } .cover-buzz { gap: 5px; }
+  .cover-half:has(.cover-opts) .who { display: none; }      /* a short phone: the four titles need the room of the name */
+}
+@media (min-height: 760px) {
+  .cover-opt b { font-size: 17px; } .cover-opt b.long { font-size: 15px; } .cover-opt small { font-size: 13px; }
+  .cover-say { margin-top: 4px; } .cover-pips i { width: 20px; height: 20px; }
+}

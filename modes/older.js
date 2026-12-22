@@ -3,7 +3,7 @@
 // Wrong costs one of three lives, right scores 1 point, then 2, 3... while the run lasts. The song's year is the next card.
 // Whoever loses the last life loses the game. If both go out on the same song, or the songs run out, the most points win.
 // A pass only asks to skip the song: it is skipped when both pass, and an answer of the other player turns the pass down.
-import { showTitle } from '../match.js?v=202612222043-d84e72';
+import { showTitle } from '../match.js?v=202612222056-777ea9';
 
 /* ---------- rules: plain data in, plain data out, no browser ---------- */
 

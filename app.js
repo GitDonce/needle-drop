@@ -1,14 +1,14 @@
-import { newGame, apply, viewFor, setYear, LADDERS } from './engine.js?v=202612222043-d84e72';
-import { SONGS, GENRES, ANIME, pickHits, pickYears, pickGenres, pickAnime, mixPools, songKey } from './songs.js?v=202612222043-d84e72';
-import { norm, secondNames, showTitle } from './match.js?v=202612222043-d84e72';
-import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from './answers.js?v=202612222043-d84e72';
-import * as spotify from './spotify.js?v=202612222043-d84e72';
-import * as sound from './sound.js?v=202612222043-d84e72';
-import { Room } from './net.js?v=202612222043-d84e72';
-import { DirectRoom } from './direct.js?v=202612222043-d84e72';
-import { findChorus, guessChorus, randomSpot } from './chorus.js?v=202612222043-d84e72';
-import { html, yes } from './html.js?v=202612222043-d84e72';
-import { GAMES, gameById, NEEDED } from './modes/index.js?v=202612222043-d84e72';
+import { newGame, apply, viewFor, setYear, LADDERS } from './engine.js?v=202612222056-777ea9';
+import { SONGS, GENRES, ANIME, pickHits, pickYears, pickGenres, pickAnime, mixPools, songKey } from './songs.js?v=202612222056-777ea9';
+import { norm, secondNames, showTitle } from './match.js?v=202612222056-777ea9';
+import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from './answers.js?v=202612222056-777ea9';
+import * as spotify from './spotify.js?v=202612222056-777ea9';
+import * as sound from './sound.js?v=202612222056-777ea9';
+import { Room } from './net.js?v=202612222056-777ea9';
+import { DirectRoom } from './direct.js?v=202612222056-777ea9';
+import { findChorus, guessChorus, randomSpot } from './chorus.js?v=202612222056-777ea9';
+import { html, yes } from './html.js?v=202612222056-777ea9';
+import { GAMES, gameById, NEEDED } from './modes/index.js?v=202612222056-777ea9';
 
 const $ = s => document.querySelector(s);
 const NOW = new Date().getFullYear();
@@ -1176,11 +1176,11 @@ function loadGame(id) {
   if (!gameById(id) || gameById(id).classic) return Promise.reject(new Error('There is no such game.'));
   if (!loading.has(id)) {
     if (!document.querySelector(`link[data-game="${id}"]`)) {
-      const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `modes/${id}.css?v=202612222043-d84e72` });
+      const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `modes/${id}.css?v=202612222056-777ea9` });
       link.dataset.game = id; document.head.append(link);
     }
     const again = tries[id] = (tries[id] ?? -1) + 1;   // a failed import can stay failed under the same address
-    const job = import(`./modes/${id}.js?v=202612222043-d84e72&try=${again}`).then(mode => {
+    const job = import(`./modes/${id}.js?v=202612222056-777ea9&try=${again}`).then(mode => {
       const missing = NEEDED.filter(name => typeof mode[name] !== 'function');
       if (missing.length) throw new Error(`modes/${id}.js lacks ${missing.join(', ')}`);
       return ready[id] = mode;
@@ -1322,7 +1322,7 @@ function cheerEnd(names) {
   const over = $('main.over'), win = over?.classList.contains('p0') ? 0 : over?.classList.contains('p1') ? 1 : -1;
   sfx('win'); buzzPhone(120);
   setTimeout(() => { if (app.screen === 'play' && $('.over .record')) confetti($('.over .record'), win === 1 ? '#ff5a3c' : '#1f3fd6'); }, 300);
-  say(win < 0 ? 'It is a tie.' : `${names[win]} wins.`);
+  say(over?.dataset.say || (win < 0 ? 'It is a tie.' : `${names[win]} wins.`));            // a game with its own end screen can have its own words
 }
 
 const tints = ['#1f3fd6', '#ff5a3c'];   // confetti for player 0 and 1: the colour that shows on their own half
