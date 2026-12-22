@@ -1,12 +1,12 @@
-import { newGame, apply, viewFor, setYear, LADDERS } from './engine.js?v=202612222007-9f9ee1';
-import { SONGS, GENRES, ANIME, pickHits, pickYears, pickGenres, pickAnime, mixPools, songKey } from './songs.js?v=202612222007-9f9ee1';
-import { norm, secondNames } from './match.js?v=202612222007-9f9ee1';
-import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from './answers.js?v=202612222007-9f9ee1';
-import * as spotify from './spotify.js?v=202612222007-9f9ee1';
-import * as sound from './sound.js?v=202612222007-9f9ee1';
-import { Room } from './net.js?v=202612222007-9f9ee1';
-import { DirectRoom } from './direct.js?v=202612222007-9f9ee1';
-import { findChorus, guessChorus, randomSpot } from './chorus.js?v=202612222007-9f9ee1';
+import { newGame, apply, viewFor, setYear, LADDERS } from './engine.js?v=202612222012-588e9d';
+import { SONGS, GENRES, ANIME, pickHits, pickYears, pickGenres, pickAnime, mixPools, songKey } from './songs.js?v=202612222012-588e9d';
+import { norm, secondNames } from './match.js?v=202612222012-588e9d';
+import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from './answers.js?v=202612222012-588e9d';
+import * as spotify from './spotify.js?v=202612222012-588e9d';
+import * as sound from './sound.js?v=202612222012-588e9d';
+import { Room } from './net.js?v=202612222012-588e9d';
+import { DirectRoom } from './direct.js?v=202612222012-588e9d';
+import { findChorus, guessChorus, randomSpot } from './chorus.js?v=202612222012-588e9d';
 
 const $ = s => document.querySelector(s);
 const NOW = new Date().getFullYear();
@@ -950,7 +950,7 @@ function setupScreen() {
         ${[['Player 1, near side', 'name0'], ['Player 2, far side', 'name1']].map(([label, bind], p) => html`<div class="tint p${p}">${field(bind, label, html`type="text" value="${d.names[p]}" placeholder="Name" maxlength="14" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" data-bind="${bind}"`)}</div>`)}</div>`}
       <section data-key="begin"><h2>Which game?</h2><div class="seg">${[['beginning', 'Classic', 'From the first second'], ['random', 'Random spot', 'Starts mid-song']].map(([id, name, note]) => html`<button type="button" data-act="begin" data-id="${id}" aria-pressed="${yes((d.start ?? 'beginning') === id)}"><b>${name}</b><small>${note}</small></button>`)}</div></section>
       <section data-key="songs"><h2>Which songs?</h2>
-        <div class="cards">${pools.filter(([id]) => app.preview ? id === 'demo' : id !== 'genre' || GENRES.length > 1).map(([id, name, note]) => html`<button type="button" class="card ${id}" data-act="pool" data-id="${id}" aria-pressed="${yes(d.pool === id)}">${art[id]}<b>${name}</b><small>${note}</small></button>`)}</div>
+        <div class="cards">${pools.filter(([id]) => !app.preview || id === 'demo').map(([id, name, note]) => html`<button type="button" class="card ${id}" data-act="pool" data-id="${id}" aria-pressed="${yes(d.pool === id)}">${art[id]}<b>${name}</b><small>${note}</small></button>`)}</div>
         ${poolPanel(d)}</section>
       <section data-key="rounds"><h2>How many?</h2><div class="seg">${counts.map(n => html`<button type="button" data-act="rounds" data-n="${n}" aria-pressed="${yes(rounds === n)}"><b>${n}</b><small>songs</small></button>`)}</div></section>
       <section data-key="level"><h2>How hard?</h2><div class="seg">${Object.entries(LADDERS).map(([id, l]) => html`<button type="button" data-act="ladder" data-id="${id}" aria-pressed="${yes(d.ladder === id)}"><b>${id[0].toUpperCase() + id.slice(1)}</b><small>${duel ? `${l.join(' ')}s` : `${l.slice(0, -1).join(' ')}s, on`}</small></button>`)}</div>

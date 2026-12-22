@@ -1,5 +1,5 @@
 // Everything that talks to Spotify (and MusicBrainz for release years). Call init(clientId) before anything else.
-import { norm, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612222007-9f9ee1';
+import { norm, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612222012-588e9d';
 
 const API = 'https://api.spotify.com/v1';
 const ACCOUNTS = 'https://accounts.spotify.com';

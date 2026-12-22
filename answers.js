@@ -1,5 +1,5 @@
 // Help with answering: suggestions while typing, and making sense of what was said. No browser APIs except in listen().
-import { norm, near, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612222007-9f9ee1';
+import { norm, near, titleForms, titleOk, artistOk, showTitle } from './match.js?v=202612222012-588e9d';
 
 const squeeze = s => s.replace(/ /g, '');
 
