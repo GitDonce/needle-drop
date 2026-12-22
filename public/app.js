@@ -4,6 +4,7 @@ import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from 
 import * as spotify from './spotify.js';
 import * as sound from './sound.js';
 import { Room } from './net.js';
+import { DirectRoom } from './direct.js';
 import { findChorus, guessChorus, randomSpot } from './chorus.js';
 
 const $ = s => document.querySelector(s);
@@ -57,7 +58,7 @@ const blankDraft = () => ({
   mine: null, rounds: 10, ladder: 'normal', second: null, start: device.get('start') === 'random' ? 'random' : 'beginning',
 });
 const app = {
-  screen: 'home', preview: false, static: false, clientId: '', joinOrigin: null, error: '', busy: '', menu: false,
+  screen: 'home', preview: false, static: false, clientId: '', broker: null, joinOrigin: null, error: '', busy: '', menu: false,
   name: device.get('name') ?? '', code: '',
   draft: blankDraft(),
   role: null,            // 'shared' | 'host' | 'guest'
@@ -76,7 +77,7 @@ const twoNames = (a, b) => a.toLowerCase() === b.toLowerCase() ? [a, `${b.slice(
 const canSignIn = () => !!app.clientId && window.isSecureContext;
 const signedIn = () => { try { return !!app.clientId && spotify.isLoggedIn(); } catch { return false; } };
 // No server behind the page means no relay, so only one phone can play.
-const alone = () => app.preview || app.static;
+const alone = () => app.preview || (app.static && !globalThis.RTCPeerConnection);
 const say = message => { $('#live').textContent = message; };
 
 const snapshot = () => ({
@@ -223,6 +224,9 @@ function show(v, quiet = false) {
   if (v.phase === 'answer') {
     const key = `${v.round}-${v.r.stage}-${v.r.turn}-${v.r.tried.length}`;
     if (ui.deadline?.key !== key) ui.deadline = { key, at: Date.now() + ANSWER_MS + (v.r.tried.length ? 1200 : 0) };
+  } else if (v.mode === 'duel' && v.phase === 'listen' && v.r.done[1 - me()] && !v.r.done[me()]) {      // the other one has answered
+    const key = `${v.round}-${v.r.stage}`;
+    if (ui.deadline?.key !== key) ui.deadline = { key, at: Date.now() + ANSWER_MS };
   } else ui.deadline = null;
   if (ui.dial?.round !== v.round || ui.dial.low > v.yearMin) {
     const mid = Math.round((v.yearMin + v.yearMax) / 2);
@@ -235,11 +239,11 @@ function show(v, quiet = false) {
   if (!quiet && v.last && v.last.seq > ui.seen) celebrate(v, old);
   ui.seen = v.seq;
   if (moved && app.role !== 'guest') knowChorus(app.S);
-  if (quiet || !old || app.role !== 'shared') return;
+  if (quiet || !old || (app.role === 'guest' && !ownSound())) return;
   if (moved && (v.phase === 'year' || v.phase === 'reveal')) chorusSoon(v.phase === 'year' ? 1100 : 200);
   if (v.last?.type === 'cancel' && old.phase === 'answer') {
     if (nextClip(v).from) autoPlay(450, true); else partOver();             // the rest of the clip that the buzz cut off
-  } else if (v.phase === 'listen' && moved) autoPlay(old.round === v.round ? 1900 : 500);
+  } else if (v.phase === 'listen' && moved) autoPlay(old.round === v.round ? 1900 : 500, app.role === 'guest' && autoOn());
 }
 
 // The next clip starts by itself. Only the first one of a game needs a tap, which also unlocks the sound.
@@ -284,7 +288,7 @@ function chorusSoon(ms) {
 function playChorus() {
   const { clip } = app.S?.tracks[app.v.round] ?? app.v, known = clip.kind === 'demo' ? 0 : clip.chorus ?? guessChorus(clip.length);
   const rest = clip.length ? Math.max(20, clip.length - known - 2) : 90;
-  playClip(clip, app.role === 'shared' ? Math.min(rest, 300) : 30, { base: known });
+  playClip(clip, Math.min(rest, 300), { base: known });
 }
 // Looks up this song's chorus and the next one's while the players are still guessing.
 async function knowChorus(S) {
@@ -304,6 +308,8 @@ function stopVoice() {
   voice.id++; clearTimeout(voice.timer); voice.stop?.();
   Object.assign(voice, { state: 'off', text: '', stop: null, asking: 0 });
 }
+// True while this phone is typing or saying an answer.
+const answering = () => { const v = app.v; return app.screen === 'game' && (v?.phase === 'answer' || (v?.mode === 'duel' && v.phase === 'listen' && !v.r.done[me()])); };
 const inputs = () => ['title', 'artist'].map(part => [part, $(`#g-${part}`)]).filter(([, el]) => el);
 const emptyParts = () => inputs().filter(([, el]) => !el.value.trim()).map(([part]) => part);
 
@@ -323,7 +329,7 @@ function startVoice() {
   });
 }
 function fillFrom(ways) {
-  const open = emptyParts(), got = understand(ways, catalogue(), app.S.tracks[app.S.round], open);
+  const open = emptyParts(), got = understand(ways, catalogue(), app.S?.tracks[app.S.round], open);
   for (const part of open) if (got?.[part]) $(`#g-${part}`).value = got[part];
   return got;
 }
@@ -340,15 +346,17 @@ function heardAnswer(ways) {
   }
   if (emptyParts().length && voice.tries++ < 1) startVoice(); else lockSoon();
 }
+const LOCK_MS = 2500;                                     // time to see what was understood, and to clear it
 function lockSoon() {
   const { id } = voice;
   voice.state = 'lock';
-  voice.timer = setTimeout(() => { if (id === voice.id && app.v?.phase === 'answer') submitGuess(); }, 1700);
+  voice.timer = setTimeout(() => { if (id === voice.id && answering()) submitGuess(); }, LOCK_MS);
 }
 
 let shelf = { S: null, list: null };
 function catalogue() {
-  if (shelf.S !== app.S) shelf = { S: app.S, list: makeCatalogue([...SONGS, ...spotify.knownSongs(), ...app.S.tracks]) };
+  const S = app.S ?? app.names;
+  if (!shelf.list || shelf.S !== S) shelf = { S, list: makeCatalogue([...SONGS, ...spotify.knownSongs(), ...(app.S?.tracks ?? app.names ?? [])]) };
   return shelf.list;
 }
 function edit(change) {
@@ -431,13 +439,14 @@ function toast(message) {
 }
 
 setInterval(() => {
-  if (app.screen !== 'game' || app.role !== 'shared' || !ui.deadline || app.v?.phase !== 'answer') return;
+  if (!ui.deadline || !answering()) return;
   // The clock waits while the phone asks whether the microphone may be used.
   if (voice.asking) { if (Date.now() - voice.asking < 20_000) { ui.deadline.at = Date.now() + ANSWER_MS; return; } voice.asking = 0; }
   const left = secondsLeft(), el = $('#clock');
   if (el) { el.textContent = left; el.classList.toggle('late', left <= 5); }
   if (left > 0) return;
   if (voice.state === 'on' && voice.text) fillFrom([voice.text]);      // cut off in the middle of a word
+  ui.deadline.at += 2000;                                             // the guest's answer needs a moment to arrive
   submitGuess();
 }, 250);
 const ANSWER_MS = 13_000;
@@ -535,7 +544,8 @@ const safeCover = url => typeof url === 'string' && /^https:\/\/[\w.-]+\/[\w./?=
 function connect(seat) {
   app.room?.close();
   app.link = 'connecting'; app.peer.on = false;
-  app.room = new Room((event, d) => {
+  // Without a server of our own the phones talk to each other directly.
+  app.room = new (app.static ? DirectRoom : Room)((event, d) => {
     if (event === 'seated') {
       app.link = 'ok'; app.peer.on = d.peer;
       if (app.screen === 'join') app.error = '';      // elsewhere it may hold a sign-in problem that nobody has read yet
@@ -548,11 +558,12 @@ function connect(seat) {
       save();
     }
     if (event === 'peer') { app.peer.on = d; if (d) greet(); else { audio.remote = null; if (app.role === 'host' && !app.S) app.room.freeSeat(); } }
-    if (event === 'offline') { app.link = 'offline'; app.peer.on = false; if (app.screen === 'join') app.error = 'The server cannot be reached. Still trying.'; }
+    if (event === 'offline') { app.link = 'offline'; app.peer.on = false; if (app.screen === 'join') app.error = app.static ? 'The phones cannot reach each other yet. Still trying. The same Wi-Fi works best.' : 'The server cannot be reached. Still trying.'; }
+    if (event === 'looking' && app.screen === 'join') app.error = `Looking for room ${app.code}. The other phone has to have the game open.`;
     if (event === 'fail') return failed(d);
     if (event === 'msg') { try { hear(d); } catch (e) { console.warn('Ignored a message from the other phone', e); } }
     render();
-  });
+  }, app.broker);
   seat ? app.room.join(seat.code, seat.key) : app.room.create();
 }
 const reasons = {
@@ -575,12 +586,15 @@ function failed(why) {
 
 function greet() {
   if (app.role === 'guest') return app.room.send({ t: 'hello', name: cleanName(app.name, 'Player 2') });
+  if (app.S) tellNames();
   app.room.send(app.S ? { t: 'view', v: viewFor(app.S, 1) } : lobbyFor());
 }
 const lobbyFor = () => ({
   t: 'lobby', host: cleanName(app.name, 'Player 1'), songs: songsLabel(app.draft), demo: app.draft.pool === 'demo',
   needPool: app.draft.pool === 'both', gotPool: !!app.guestPool, setup: app.screen !== 'lobby',
 });
+// What the guest's phone may suggest: the names in this game, in alphabetical order, so they say nothing about what comes when.
+const tellNames = () => app.role === 'host' && app.room?.send({ t: 'names', songs: app.S.tracks.map(t => ({ title: t.title, artists: t.artists })).sort((a, b) => a.title.localeCompare(b.title)) });
 const tellLobby = () => { if (app.role === 'host' && !app.S) app.room?.send(lobbyFor()); };
 
 const GUEST_ACTIONS = ['guess', 'year', 'next'];
@@ -611,8 +625,9 @@ function hear(d) {
     save();
   }
   if (d.t === 'view' && d.v?.r && Array.isArray(d.v.names)) { app.peer.name = d.v.names[0]; keepAwake(); show(d.v, !app.v); }
+  if (d.t === 'names' && Array.isArray(d.songs)) app.names = d.songs.slice(0, 100).filter(s => typeof s?.title === 'string' && Array.isArray(s.artists) && s.artists.length && s.artists.every(a => typeof a === 'string'));
   if (d.t === 'sound') {
-    const secs = clamp(Number(d.secs) || 0, 0, 60);
+    const secs = clamp(Number(d.secs) || 0, 0, 400);
     audio.remote = secs && !ownSound() ? { since: performance.now(), secs } : null;
     if (secs) tick();
   }
@@ -754,7 +769,7 @@ function guessFields(v, p) {
   const shared = v.mode === 'shared', key = `${v.round}-${v.r.stage}-${v.r.turn}`;
   const open = ['title', 'artist'].filter(part => v.r.got[p][part] === undefined && !(shared && v.r.got[1 - p][part] !== undefined));
   return ['title', 'artist'].map(part => {
-    if (open.includes(part)) return html`<div class="slot" data-key="${key}-${part}">${field(`g-${part}`, part === 'title' ? (shared ? 'Song' : 'Song title') : 'Artist', guessInput(part === open.at(-1) ? 'go' : 'next', shared && !ui.ownKeys))}</div>`;
+    if (open.includes(part)) return html`<div class="slot" data-key="${key}-${part}">${field(`g-${part}`, part === 'title' ? 'Song' : 'Artist', guessInput(part === open.at(-1) ? 'go' : 'next', shared && !ui.ownKeys))}${$(`#g-${part}`)?.value && html`<button type="button" class="wipe" data-key="wipe" data-act="wipe" data-part="${part}" aria-label="Clear ${part === 'title' ? 'the song' : 'the artist'}">${cross}</button>`}</div>`;
     const by = v.r.got[p][part] !== undefined ? p : 1 - p;
     return html`<p class="found p${by}" data-key="found-${part}"><span>${partNames[part]} found${shared ? ` by ${v.names[by]}` : ''}</span><b>+${v.r.got[by][part]}</b></p>`;
   });
@@ -811,7 +826,7 @@ const screens = {
       : html`${nameField(app.name)}
         <div class="modes">
           <button data-act="new" data-mode="shared">${icon.one}<b>One phone</b><small>Share it, buzz first</small></button>
-          <button data-act="new" data-mode="duel">${icon.two}<b>Two phones</b><small>Or a computer and a phone</small></button></div>
+          <button data-act="new" data-mode="duel">${icon.two}<b>Two phones</b><small>${app.static ? 'Send a link, both play' : 'Or a computer and a phone'}</small></button></div>
         <form class="join" data-form="join" autocomplete="off">
           ${field('code', 'Have a code?', html`type="text" placeholder="ABCD" value="${app.code}" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" data-bind="code"`)}
           <button class="btn">Join</button></form>`}
@@ -943,6 +958,7 @@ const joinAddress = () => app.joinOrigin ? `${app.joinOrigin}/` : location.origi
 const roomLink = () => `${joinAddress()}?room=${app.room?.code ?? ''}`;
 function howToJoin() {
   if (app.peer.on) return '';
+  if (app.static) return html`<div class="address" data-key="address"><p><b>Send the link to the other player.</b> They open it, type a name and tap Join. Then come back here and keep this page open.</p></div>`;
   if (!app.joinOrigin && location.hostname === '127.0.0.1') return html`<div class="panel" data-key="address"><p><b>No Wi-Fi found.</b> Connect this computer to the same Wi-Fi as the phone, then reload this page.</p></div>`;
   return html`<div class="address" data-key="address"><p>On the other phone, open</p><b>${joinAddress().replace(/\/$/, '')}</b>
     <p>${location.protocol === 'http:' ? 'It has to be on the same Wi-Fi. Then type' : 'Then type'} the room code.</p></div>`;
@@ -952,7 +968,7 @@ function lobbyScreen() {
   return html`<main class="lobby">${app.link === 'offline' && netBanner()}
     ${poster(html`<button class="round-btn" data-act="tosetup" aria-label="Change setup">${icon.back}</button>
       <p>Room code</p><h1 class="code" aria-label="${(app.room?.code ?? '').split('').join(' ')}">${(app.room?.code || '····').split('').map(c => html`<span>${c}</span>`)}</h1>
-      <button class="btn small" data-act="copy" data-text="${roomLink()}" ${!app.room?.code && html`disabled`}>${ui.copied ? 'Link copied' : 'Copy link'}</button>`, 'tall')}
+      <div class="row">${navigator.share && html`<button class="btn small" data-act="share" ${!app.room?.code && html`disabled`}>Send the link</button>`}<button class="btn small" data-act="copy" data-text="${roomLink()}" ${!app.room?.code && html`disabled`}>${ui.copied ? 'Link copied' : 'Copy link'}</button></div>`, 'tall')}
     <div class="sheet">
       ${ui.copyFailed && field('link', 'Copy this link', html`type="text" readonly value="${roomLink()}"`)}
       <div class="seats"><div class="seat p0"><b>${cleanName(app.name, 'Player 1')}</b><small>You</small></div>
@@ -1020,6 +1036,9 @@ function keyboard() {
     ${i === 2 && key('123', ui.digits ? 'abc' : '123', 'wide')}${i === 2 && ui.digits && key('own', 'Phone keyboard', 'widest')}${[...row].map(c => key(c))}${i === 2 && key('del', html`<svg viewBox="0 0 24 24" width="24" aria-hidden="true"><path d="M8 5h13v14H8l-6-7zM12 9l5 6M17 9l-5 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>`, 'wide')}</div>`)}
     <div class="keyrow" data-key="row3">${key(' ', 'space', 'space')}</div></div>`;
 }
+const cross = html`<svg viewBox="0 0 24 24" width="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>`;
+// One tap throws away what the microphone understood.
+const clearAll = () => ['lock', 'unsure'].includes(voice.state) && html`<button type="button" class="btn clear" data-key="clear" data-act="wipe">${cross}Clear</button>`;
 const mic = html`<svg viewBox="0 0 24 24" width="22" aria-hidden="true"><rect x="8.5" y="2" width="7" height="13" rx="3.5" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>`;
 
 function answerScreen(v) {
@@ -1027,11 +1046,11 @@ function answerScreen(v) {
   const open = ['title', 'artist'].filter(part => v.r.got[0][part] === undefined && v.r.got[1][part] === undefined);
   if (!open.includes(ui.field)) ui.field = open[0];
   const typed = $(`#g-${ui.field}`)?.value ?? '', filled = open.filter(part => $(`#g-${part}`)?.value.trim());
-  const picks = ['off', 'blocked', 'silent', 'unsure'].includes(voice.state) ? suggest(typed, catalogue()[ui.field]) : [];
+  const picks = ['off', 'blocked', 'silent'].includes(voice.state) ? suggest(typed, catalogue()[ui.field]) : [];
   const missing = open.filter(part => !filled.includes(part)), what = missing.length === 2 ? 'the song, the artist, or both' : missing[0] === 'artist' ? 'the artist' : 'the song';
   const status = {
     on: html`<b>${voice.text || (filled.length ? `And ${what}?` : 'Listening')}</b><small>${voice.text ? 'Listening' : `Say ${what}`}</small>`,
-    lock: html`<b>Locking it in</b><small>Tap an answer to change it</small>`,
+    lock: html`<b>Locking it in</b><small>Wrong? Clear it</small>`,
     blocked: html`<b>The microphone is off</b><small>Tap Speak and allow it, or type</small>`,
     silent: html`<b>Did not catch that</b><small>Tap Speak to try again, or type</small>`,
     unsure: html`<b>Is that right?</b><small>Fix it, speak again or lock it in</small>`,
@@ -1041,7 +1060,7 @@ function answerScreen(v) {
     <header><div><p>${steal ? 'Steal it' : 'Your answer'}</p><h1>${v.names[p]}</h1></div><span id="clock" class="clock ${left <= 5 ? 'late' : ''}" role="timer" aria-label="Seconds left">${left}</span></header>
     <form class="paper on-${ui.field}" data-form="guess" data-key="form" autocomplete="off">
       ${guessFields(v, p)}
-      <div class="helper ${voice.state}" data-key="helper">${picks.length ? picks.map(name => html`<button type="button" class="pick" data-key="pick-${name}" data-act="pick" data-name="${name}"><span>${name}</span></button>`) : html`<div class="status" role="status">${voice.state === 'on' && html`<i class="ear">${mic}</i>`}<span>${status}</span></div>`}</div>
+      <div class="helper ${voice.state}" data-key="helper">${picks.length ? picks.map(name => html`<button type="button" class="pick" data-key="pick-${name}" data-act="pick" data-name="${name}"><span>${name}</span></button>`) : html`<div class="status" role="status">${voice.state === 'on' && html`<i class="ear">${mic}</i>`}<span>${status}</span>${clearAll()}</div>`}</div>
       ${!ui.ownKeys && keyboard()}
       <div class="row"><button type="button" class="btn plain" data-key="pass" data-act="pass">${steal ? 'Pass' : 'Cancel'}</button>${canListen() && html`<button type="button" class="btn plain speak ${voice.state === 'off' && !typed ? 'ask' : ''}" data-key="speak" data-act="speak" ${voice.state === 'on' && html`disabled`}>${mic}Speak</button>`}<button class="btn lock ${voice.state === 'lock' ? 'soon' : ''}" data-key="lock">Lock it in</button></div></form></main>`;
 }
@@ -1061,18 +1080,23 @@ const scorebar = v => html`<div class="scorebar">${[0, 1].map(p => html`<div cla
 function duelScreen(v) {
   const p = me(), other = v.names[1 - p], r = v.r, next = v.ladder[r.stage + 1], mute = p === 1 && !ownSound();
   const theirs = v.phase === 'year' ? (r.years[1 - p] !== null ? 'has locked a year' : 'is picking a year') : r.done[1 - p] ? 'is done with this clip' : 'is guessing';
-  const status = html`<p class="rival p${1 - p}"><span>${other} ${theirs}</span>${v.phase === 'listen' && tags(v, 1 - p)}</p>`;
+  const hurry = ui.deadline && answering(), left = secondsLeft();
+  const status = html`<p class="rival p${1 - p} ${hurry ? 'hurry' : ''}"><span>${other} ${theirs}</span>${v.phase === 'listen' && tags(v, 1 - p)}${hurry && html`<b id="clock" class="${left <= 5 ? 'late' : ''}" role="timer" aria-label="Seconds left">${left}</b>`}</p>`;
   if (v.phase === 'year') return html`<main class="duel">${netBanner()}${scorebar(v)}
     <div class="stage p${p} tall">${menuButton}<span class="count">${v.round + 1}<small>of ${v.total}</small></span>
       ${r.years[p] !== null ? html`<div class="locked"><b>${r.years[p]}</b><small>Locked. Waiting for ${other}</small></div>` : html`<h2>What year?</h2>${dial(v, p)}<button class="btn big" data-act="year" data-p="${p}">Lock the year</button>`}</div>
     <div class="sheet">${status}<p class="hint center">60 points for the exact year, fewer when you are close.</p></div></main>`;
-  const all = ['title', 'artist'].every(part => r.got[p][part] !== undefined);
+  const all = ['title', 'artist'].every(part => r.got[p][part] !== undefined), open = ['title', 'artist'].filter(part => r.got[p][part] === undefined);
+  if (open.length && !open.includes(ui.field)) ui.field = open[0];
+  const typed = $(`#g-${ui.field}`)?.value ?? '', picks = r.done[p] || ['on', 'lock', 'unsure'].includes(voice.state) ? [] : suggest(typed, catalogue()[ui.field], 2), heardIt = { on: voice.text || 'Listening', lock: 'Sending it', blocked: 'The microphone is off. Allow it, or type', silent: 'Did not catch that', unsure: 'Is that right?', off: '' }[voice.state];
+  const loud = !!sounding();                                // the microphone would hear the song
   return html`<main class="duel">${netBanner()}${scorebar(v)}
     <div class="stage p${p}">${menuButton}${recordFor(v, { mute })}<span class="count">${v.round + 1}<small>of ${v.total}</small></span></div>
     <div class="sheet">${trouble('play')}${status}
       ${r.done[p] ? html`<div class="waiting-card" data-key="w"><b>${all ? 'You have both' : 'Guess is in'}</b><p>Waiting for ${other}</p></div>`
-        : html`<form data-form="guess" data-key="duel" autocomplete="off">${guessFields(v, p)}
-          <div class="row"><button class="btn" data-key="go">Guess</button><button type="button" class="btn plain" data-key="skip" data-act="pass">${next ? `Next clip, ${next}s` : 'Skip to year'}</button></div></form>`}
+        : html`<form class="fields on-${ui.field}" data-form="guess" data-key="duel" autocomplete="off">${guessFields(v, p)}
+          <div class="ideas" data-key="ideas">${picks.length ? picks.map(name => html`<button type="button" class="pick" data-key="pick-${name}" data-act="pick" data-name="${name}"><span>${name}</span></button>`) : html`<p role="status">${heardIt || (loud ? 'Listen first' : canListen() ? 'Type a few letters, or tap Speak' : 'A few letters are enough')}</p>${clearAll()}`}</div>
+          <div class="row"><button type="button" class="btn plain" data-key="skip" data-act="pass">${next ? 'Pass' : 'To the year'}</button>${canListen() && html`<button type="button" class="btn plain speak ${voice.state === 'off' && !typed && !loud ? 'ask' : ''}" data-key="speak" data-act="speak" ${(loud || voice.state === 'on') && html`disabled`}>${mic}Speak</button>`}<button class="btn lock ${voice.state === 'lock' ? 'soon' : ''}" data-key="go">Guess</button></div></form>`}
       ${mute && html`<p class="hint center">${other} plays the music</p>`}</div></main>`;
 }
 
@@ -1113,7 +1137,7 @@ function menuSheet() {
     <h2 id="menu-title">${v ? `Song ${v.round + 1} of ${v.total}` : 'Menu'}</h2>
     ${app.room && app.role === 'host' && html`<p class="facts"><b>Room ${app.room.code}</b><button class="btn small plain" data-act="copy" data-text="${roomLink()}">${ui.copied ? 'Copied' : 'Copy link'}</button></p>`}
     ${guest ? html`<h3>Where does the music play?</h3>${guestSound()}` : v?.clip.kind === 'spotify' && html`<h3>Where does it play?</h3>${soundPicker()}${!signedIn() && html`<button class="btn" data-act="signin">Sign in to Spotify again</button>`}`}
-    ${app.role === 'shared' && html`<div class="row"><button class="btn small plain" data-act="autoplay" aria-pressed="${yes(autoOn())}">Auto play: ${autoOn() ? 'on' : 'off'}</button></div>`}
+    ${(app.role !== 'guest' || ownSound()) && html`<div class="row"><button class="btn small plain" data-act="autoplay" aria-pressed="${yes(autoOn())}">Auto play: ${autoOn() ? 'on' : 'off'}</button></div>`}
     <button class="btn big" data-act="closemenu">Keep playing</button>
     <button class="btn plain danger" data-act="leave">Leave the game</button></div></div>`;
 }
@@ -1178,6 +1202,7 @@ const actions = {
     catch { ui.copyFailed = true; toast('Copying is blocked here. Select the text instead.'); }
     render(); if (ui.copyFailed) $('#link')?.select();
   },
+  share() { navigator.share({ title: 'Needle Drop', text: `Guess the song with me. Room ${app.room.code}`, url: roomLink() }).catch(() => {}); },
   guestsound(el) { stopClip(); audio.remote = null; app.guest.sound = el.dataset.id; if (el.dataset.id === 'own' && (app.lobby?.demo || app.v?.clip.kind === 'demo')) warmUp('demo'); else if (el.dataset.id === 'own') warmSpotify(); save(); render(); },
   addpool: addMySongs,
   reconnect() { app.error = ''; connect(app.seat); render(); },
@@ -1209,6 +1234,12 @@ const actions = {
     const [next] = emptyParts();
     if (!next) return submitGuess();
     ui.field = next; render();
+    if (app.role !== 'shared' && document.activeElement?.tagName === 'INPUT') $(`#g-${next}`)?.focus();
+  },
+  wipe(el) {
+    stopVoice();
+    for (const [part, input] of inputs()) if (!el.dataset.part || el.dataset.part === part) input.value = '';
+    ui.field = el.dataset.part ?? inputs()[0]?.[0] ?? 'title'; render();
   },
   autoplay() { device.set('auto', !autoOn()); render(); },
   next() { act(me() ?? 0, { type: 'next' }); },
@@ -1225,10 +1256,10 @@ document.addEventListener('click', e => {
   actions[el.dataset.act]?.(el);
 });
 // A tap on a key must not take the focus from the text, and screen readers send only a click.
-document.addEventListener('mousedown', e => { if (e.target.closest('[data-char], .pick')) e.preventDefault(); });
+document.addEventListener('mousedown', e => { if (e.target.closest('[data-char], .pick, .wipe')) e.preventDefault(); });
 document.addEventListener('click', e => { const key = e.detail === 0 && e.target.closest('[data-char]'); if (key) pressKey(key.dataset.char); });
 document.addEventListener('focusin', e => {
-  if (app.role !== 'shared' || !['g-title', 'g-artist'].includes(e.target.id)) return;
+  if (app.screen !== 'game' || !['g-title', 'g-artist'].includes(e.target.id)) return;
   ui.field = e.target.id.slice(2);
   if (voice.state !== 'off') stopVoice();
   render();
@@ -1272,7 +1303,7 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('input', e => {
   const { bind } = e.target.dataset, value = e.target.value;
-  if (app.role === 'shared' && ['g-title', 'g-artist'].includes(e.target.id)) { if (voice.state !== 'off') stopVoice(); render(); }
+  if (app.screen === 'game' && ['g-title', 'g-artist'].includes(e.target.id)) { if (voice.state !== 'off') stopVoice(); render(); }
   if (bind === 'name') { app.name = value; device.set('name', value.trim()); save(); }
   if (bind === 'name0' || bind === 'name1') { app.draft.names[Number(bind.at(-1))] = value; if (bind === 'name0') { app.name = value; device.set('name', value.trim()); } save(); render(); }
   if (bind === 'code') { app.code = e.target.value = value.toUpperCase().replace(/[^A-Z]/g, ''); if (app.screen === 'join') render(); }
@@ -1316,7 +1347,7 @@ async function boot() {
   if (/[?&]v=/.test(location.search)) history.replaceState(null, '', location.search.replace(/([?&])v=[^&]*&?/, '$1').replace(/[?&]$/, '') || location.pathname);
   // Spotify sends people back to 127.0.0.1 and does not accept localhost.
   if (config && location.hostname === 'localhost') return location.replace(location.href.replace('//localhost', '//127.0.0.1'));
-  app.preview = !config; app.static = config?.static === true; app.clientId = config?.clientId ?? ''; app.joinOrigin = config?.joinOrigin ?? null;
+  app.preview = !config; app.static = config?.static === true; app.clientId = config?.clientId ?? ''; app.broker = config?.broker ?? null; app.joinOrigin = config?.joinOrigin ?? null;
   const room = new URLSearchParams(location.search).get('room')?.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   let back = null;
   if (app.clientId) {

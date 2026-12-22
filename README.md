@@ -55,7 +55,7 @@ The game remembers your choice. If a song will not start, choose Try again, Chan
 
 - **Clips:** the times are how much of the song you have heard in total. Each clip carries on where the last one stopped. Tap the record again to hear everything so far from the beginning.
 - **Year:** exact 60, one year off 40, up to three off 20, up to five off 10.
-- **Two phones:** you both guess at every clip, and both can score.
+- **Two phones:** each player has the whole screen. You both guess at every clip, and both can score. Once one of you has answered, the other has 13 seconds.
 - **One phone:** buzz first and answer within 45 seconds. If you miss something, the other player can steal it. In the Random spot game, songs start somewhere in the middle. When the guessing is over, the chorus plays until the next song. It is found with timed lyrics from lrclib.net (title and artist are sent there), or guessed from the length of the song.
 
 If you buzzed too early, Cancel takes it back and the song plays on. If you both press Pass while listening, you go straight to guessing the year.
@@ -73,9 +73,15 @@ Tap Speak to answer by voice (the phone's own speech recognition, from Apple or 
 - **Years can be off.** Spotify often gives the year of a reissue, so the game looks up the first release on MusicBrainz. The built-in lists use fixed years, mostly not checked against a source.
 - **Tested with a stand-in, not the real Spotify.** The full games in the automated tests use fake Spotify and MusicBrainz replies. Try one song before you invite someone.
 
-## Two phones (optional)
+## Two phones
 
-Two phones need the small server in this folder, so they do not work on GitHub Pages.
+On GitHub Pages: choose Two phones, set up the game, open the room and send the link. The other player opens it, types a name and joins. Only the host needs Spotify.
+The phones find each other through the free public broker of [PeerJS](https://peerjs.com) and then talk directly. The broker sees the room code, not the game.
+Both phones on the same Wi-Fi works best. Some mobile networks block direct connections.
+
+### With your own server (optional)
+
+The small server in this folder does the same without PeerJS.
 
 **With a computer, on the same Wi-Fi.** The computer plays the music, and your friend needs no Spotify.
 

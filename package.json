@@ -3,7 +3,18 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20.12" },
-  "scripts": { "start": "node server.js", "test": "node --test test/*.test.js", "test:e2e": "node test/e2e.mjs" },
-  "dependencies": { "ws": "^8.18.0" }
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "test:e2e": "node test/e2e.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "peer": "^1.0.2"
+  }
 }

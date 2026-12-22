@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+import { PeerServer } from 'peer';
 import { createServer, lanAddress } from '../server.js';
 import { SONGS } from '../public/songs.js';
 import { norm, titleOk, artistOk, showTitle } from '../public/match.js';
@@ -596,8 +597,8 @@ test('an old copy of the page moves on to the newest version, once', async world
 
 test('static host in a subfolder: sign in and play a full game on one phone', async world => {
   const phone = await Person.open(world, PHONE), folder = world.hosted;
-  await phone.page.goto(`${folder}?room=ABCD`); await phone.see('.home'); await phone.look('static-home');
-  assert.ok(!await phone.has('#code') && !await phone.has('[data-mode="duel"]') && !/Preview/.test(await phone.text('.sheet')), 'only what works without a server');
+  await phone.page.goto(folder); await phone.see('.home'); await phone.look('static-home');
+  assert.ok(await phone.has('#code') && await phone.has('[data-mode="duel"]') && !/Preview/.test(await phone.text('.sheet')));
   await phone.press('[data-mode="shared"]'); await phone.look('static-setup');
   assert.equal(await phone.text('.bar .btn.big'), 'Sign in to Spotify', 'the next step is in view');
   await signIn(phone, '.bar [data-act="signin"]', 'cancel'); await phone.see('.problem:has-text("cancelled")');
@@ -635,6 +636,58 @@ test('static host in a subfolder: sign in and play a full game on one phone', as
   await sharedRound(phone, 1); await phone.press('[data-act="next"]'); await phone.see('.over');
   assert.match(await phone.text('.log'), /skipped/); assert.equal(await phone.page.locator('.log li').count(), 5);
   assert.deepEqual(await scores(phone), [200 + 200 + 4 * 60, 160 + 200 + 4 * 20]);
+});
+
+test('two phones without a server: the link, both guess, the clock, voice, reloads, a phone that was away', async world => {
+  const host = await Person.open(world, PHONE, { auto: true }), guest = await Person.open(world, TALL, { auto: true });
+  await guest.context.addInitScript(FAKE_EAR);
+  await host.page.goto(world.hosted); await host.type('#name', 'Ann'); await host.press('[data-mode="duel"]'); await signIn(host, '.bar [data-act="signin"]', 'ann');
+  await host.press('[data-act="rounds"][data-n="5"]'); await host.press('[data-id="hard"]'); const code = await openRoom(host); await host.wait(500); await host.look('direct-lobby');
+  const link = await host.page.getAttribute('[data-act="copy"]', 'data-text'); assert.equal(link, `${world.hosted}?room=${code}`);
+
+  // The host is still in the messenger that sent the link: the guest keeps looking.
+  await host.page.goto('about:blank');
+  await guest.page.goto(link); await guest.type('#name', 'Bo'); await guest.press('.sheet .btn.big'); await guest.see('.problem:has-text("Looking for room")'); await guest.look('direct-looking');
+  await host.page.goto(world.hosted); await guest.see('.lobby.guest:has-text("Ann\'s room")'); await host.see('.seat.p1:has-text("Bo")');
+  // A third phone finds the seat taken.
+  const third = await Person.open(world, PHONE); await third.page.goto(link); await third.type('#name', 'Cy'); await third.press('.sheet .btn.big'); await third.see('.problem:has-text("already has two players")'); await third.page.close();
+
+  await host.press('[data-act="start"]:not([disabled])'); await guest.see('.duel'); await host.see('.duel');
+  let S = await host.state(), t = S.tracks[0];
+  assert.ok(!(await guest.page.content()).includes(t.title) && !(await guest.page.evaluate(() => sessionStorage.getItem('nd-session'))).includes(t.title), 'the answer is not on the guest\'s phone');
+  await host.press('.record'); await guest.see('.record.playing'); assert.ok(await guest.page.locator('.speak').isDisabled(), 'the microphone would hear the song'); await guest.look('direct-playing');
+  await guest.see('.speak.ask:not([disabled])'); await guest.look('direct-guess');
+
+  // Misheard: one tap clears it. Then it is right.
+  await guest.press('.speak'); await guest.see('.lock.soon, .speak[disabled]'); await guest.wait(200);
+  const say = (...a) => guest.page.evaluate(x => window.__say(...x), a);
+  await say('blargh fnord'); await guest.see('.clear'); assert.equal(await guest.page.inputValue('#g-title'), 'blargh fnord'); await guest.look('direct-misheard');
+  await guest.press('.clear'); assert.equal(await guest.page.inputValue('#g-title'), ''); await guest.see('.speak.ask'); assert.equal((await host.state()).r.done[1], false);
+  await guest.press('.speak'); await guest.wait(200); await say(`${showTitle(t.title)} by ${t.artists[0]}`); await guest.see('.lock.soon');
+  await guest.see('.waiting-card'); assert.deepEqual((await host.state()).scores, [0, 200]);
+
+  // Now the other one has 13 seconds. The next clip starts by itself after that.
+  await host.see('.rival.hurry #clock'); const seen = Number(await host.text('#clock')); assert.ok(seen >= 11 && seen <= 13, `${seen} seconds left`);
+  const word = showTitle(t.title).slice(0, 4).toLowerCase(); await host.type('#g-title', word); await host.see('.ideas .pick'); await host.look('direct-suggestions');
+  await host.press('.wipe'); assert.equal(await host.page.inputValue('#g-title'), ''); await host.type('#g-title', 'not this one'); await host.type('#g-artist', 'nobody at all'); await host.wait(7000);
+  assert.equal(await host.page.inputValue('#g-title'), 'not this one', 'typing the artist keeps the title');
+  await host.until(() => JSON.parse(sessionStorage.getItem('nd-session')).S.r.stage === 1); assert.deepEqual((await host.state()).scores, [0, 200]);
+  await host.see('.record.playing'); await guest.see('.record.playing');
+
+  // Both phones reload in the middle, and the game goes on.
+  await guest.page.reload(); await guest.see('.duel'); assert.equal(await guest.text('.scorebar .p1 b'), '200');
+  await host.page.reload(); await host.see('.duel'); await guest.see('.net'); await guest.gone('.net'); await host.gone('.net');
+  for (let i = 0; i < 6 && !await host.has('.dial'); i++) {
+    const { stage } = (await host.state()).r;
+    if (!(await host.state()).r.heard) { await host.press('.record'); await host.see('.record.playing'); }
+    if (await host.has('[data-act="pass"]')) await host.press('[data-act="pass"]');
+    await host.until(n => { const { S } = JSON.parse(sessionStorage.getItem('nd-session')); return S.phase === 'year' || S.r.stage > n; }, stage);
+  }
+  await guest.see('.dial'); await host.look('direct-year'); await host.press('[data-act="year"]'); await guest.press('[data-act="year"]');
+  await host.see('.reveal'); await guest.see('.reveal'); await host.see('.sleeve.playing'); await guest.wait(900); await guest.look('direct-reveal'); await host.look('direct-reveal-host');
+  await guest.press('[data-act="next"]'); await host.see('.duel'); await host.see('.record.playing'); assert.equal((await host.state()).round, 1);     // by itself
+
+  await host.press('[data-act="menu"]'); await host.press('.dialog [data-act="leave"]'); await guest.see('.problem:has-text("Ann closed the room")');
 });
 
 test('static host without a client ID: the folder to register is shown', { clientId: '' }, async world => {
@@ -857,10 +910,12 @@ async function makeWorld(clientId) {
     res.writeHead(file.status, { 'content-type': file.headers.get('content-type'), 'access-control-allow-origin': '*' }).end(Buffer.from(await file.arrayBuffer()));
   });
   // GitHub Pages: static files in a subfolder, and a config.json with the client ID.
+  // The meeting point for phones without a server of their own, as PeerJS runs it.
+  let broker; const brokerPort = await new Promise(done => { PeerServer({ port: 0, host: '127.0.0.1', path: '/' }, server => { broker = server; done(server.address().port); }); });
   const pages = http.createServer(async (req, res) => {
     const { pathname } = new URL(req.url, 'http://x');
     if (!pathname.startsWith('/needle-drop/')) return res.writeHead(404).end('no such page');
-    if (pathname === '/needle-drop/config.json') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ clientId, static: true }));
+    if (pathname === '/needle-drop/config.json') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ clientId, static: true, broker: { host: '127.0.0.1', port: brokerPort, path: '/', secure: false } }));
     const file = await fetch(`http://127.0.0.1:${port}${pathname.replace('/needle-drop', '')}`);
     res.writeHead(file.status, { 'content-type': file.headers.get('content-type') }).end(Buffer.from(await file.arrayBuffer()));
   });
@@ -872,7 +927,7 @@ async function makeWorld(clientId) {
     hosted, spotify: new FakeSpotify(`${origin}/`, hosted), contexts: [], errors, isLocal: url => ['127.0.0.1', 'localhost', lan].includes(url.hostname),
     async close() {
       for (const c of this.contexts) await c.close();
-      for (const s of [game, files, pages]) { s.closeAllConnections(); s.close(); }
+      for (const s of [game, files, pages, broker]) { s.closeAllConnections(); s.close(); }
     },
   };
 }
@@ -880,7 +935,7 @@ async function makeWorld(clientId) {
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 // No proxy and no Spotify: requests that a closing page sends cannot be faked, so they must not get out.
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(https?|all|no)_proxy$/i.test(name)));
-browser = await chromium.launch({ env, args: ['--host-resolver-rules=MAP *.spotify.com ~NOTFOUND'] });
+browser = await chromium.launch({ env, args: ['--host-resolver-rules=MAP *.spotify.com ~NOTFOUND', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
 let failed = 0, ran = 0;
 for (const { name, clientId, fn } of tests.filter(t => t.name.includes(ONLY))) {
   const world = await makeWorld(clientId), started = Date.now();
@@ -897,4 +952,4 @@ for (const { name, clientId, fn } of tests.filter(t => t.name.includes(ONLY))) {
 }
 await browser.close();
 console.log(`${ran - failed} passed, ${failed} failed`);
-process.exitCode = failed || !ran ? 1 : 0;
+process.exit(failed || !ran ? 1 : 0);      // the broker keeps timers of its own
