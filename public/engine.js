@@ -90,9 +90,13 @@ export function apply(S, p, a) {
       r.passed[p] = !r.passed[p];
       if (r.passed[0] && r.passed[1]) passSong(S);
       return true;
-    case 'more':
+    case 'more': {
       if (!shared || S.phase !== 'listen' || !r.heard) return false;
-      advance(S); return true;
+      const { passed } = r;
+      advance(S);
+      if (S.phase === 'listen') r.passed = passed;   // who passed is out until they take it back
+      return true;
+    }
     case 'guess':
       if (shared) {
         if (S.phase !== 'answer' || r.turn !== p) return false;

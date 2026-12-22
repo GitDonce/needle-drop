@@ -4,6 +4,7 @@ import { makeCatalogue, suggest, understand, saysPass, canListen, listen } from 
 import * as spotify from './spotify.js';
 import * as sound from './sound.js';
 import { Room } from './net.js';
+import { findChorus, guessChorus, randomSpot } from './chorus.js';
 
 const $ = s => document.querySelector(s);
 const NOW = new Date().getFullYear();
@@ -53,7 +54,7 @@ function morphKids(el, next) {
 
 const blankDraft = () => ({
   mode: 'shared', names: [device.get('name') ?? '', ''], pool: 'demo', from: 1950, to: 2020,
-  mine: null, rounds: 10, ladder: 'normal', second: null,
+  mine: null, rounds: 10, ladder: 'normal', second: null, start: device.get('start') === 'random' ? 'random' : 'beginning',
 });
 const app = {
   screen: 'home', preview: false, static: false, clientId: '', joinOrigin: null, error: '', busy: '', menu: false,
@@ -118,22 +119,23 @@ async function warmSpotify() {
 }
 
 // Must run directly inside a tap: phones only allow sound that starts from one.
-async function playClip(clip, secs, { from = 0, onstart } = {}) {
-  markHeard();
+// `from` counts from where this round's song begins, which is `base` seconds into the record.
+async function playClip(clip, secs, { from = 0, base = clip.at ?? 0, open = false, onstart, onend } = {}) {
+  markHeard(); clearTimeout(autoTimer); ui.soon = false;
   const id = ++audio.id;
-  Object.assign(audio, { starting: true, on: false, error: '', secs, from, round: app.v.phase === 'listen' ? app.v.round : -1 });
+  Object.assign(audio, { starting: true, on: false, error: '', secs, from, open, round: app.v.phase === 'listen' ? app.v.round : -1 });
   try {
     const player = playerFor(clip.kind);
     if (audio.player && audio.player !== player) audio.player.stop()?.catch?.(() => {});
     audio.player = player;
     const playing = player.play(clip, secs, {
-      from,
+      from: base + from,
       onstart() {
         if (id !== audio.id) return;
         Object.assign(audio, { starting: false, on: true, since: performance.now() });
         tellSound(secs); onstart?.(); render(); tick();
       },
-      onend() { if (id === audio.id) { markHeard(secs); audio.on = audio.starting = false; tellSound(0); render(); } },
+      onend() { if (id === audio.id) { markHeard(secs); audio.on = audio.starting = false; tellSound(0); onend?.(); render(); } },
     });
     render();
     await playing;
@@ -151,10 +153,12 @@ function markHeard(played = (performance.now() - audio.since) / 1000) {
   heard = { round: audio.round, at: Math.max(before, audio.from + Math.min(played, audio.secs)) };
 }
 // The clip a tap on the record plays: the new part first, and after that everything so far from the beginning.
+const lastPart = (v, stage = v.r.stage) => v.mode === 'shared' && stage === v.ladder.length - 1;   // plays until someone buzzes
+const songEnd = clip => clip.kind === 'demo' ? 60 : clip.length ? Math.max(40, clip.length - (clip.at ?? 0) - 1) : 180;
 function nextClip(v) {
-  const { stage } = v.r, end = v.ladder[stage], at = heard.round === v.round ? heard.at : stage ? v.ladder[stage - 1] : 0;
+  const { stage } = v.r, open = lastPart(v), end = open ? songEnd(v.clip) : v.ladder[stage], at = heard.round === v.round ? heard.at : stage ? v.ladder[stage - 1] : 0;
   const from = at < end - .3 ? at : 0;
-  return { from, secs: end - from };
+  return { from, secs: end - from, open };
 }
 function stopClip() {
   markHeard();
@@ -171,7 +175,7 @@ function sounding() {
   if (!live) return null;
   const past = (performance.now() - live.since) / 1000;
   if (past > live.secs + 1) return null;
-  return { part: clamp(past / live.secs, 0, 1), left: Math.max(0, Math.ceil(live.secs - past)) };
+  return { part: clamp(past / (live.open ? 20 : live.secs), 0, 1), left: live.open ? 'on' : Math.max(0, Math.ceil(live.secs - past)) };
 }
 let ticking = false;
 function tick() {
@@ -210,14 +214,15 @@ function changed() {
 
 function show(v, quiet = false) {
   const old = app.v, moved = !old || old.round !== v.round || old.phase !== v.phase || old.r.stage !== v.r.stage;
-  if (old && moved) { stopClip(); audio.remote = null; }
-  if (moved || old.r.turn !== v.r.turn) { stopVoice(); clearTimeout(autoTimer); Object.assign(ui, { field: 'title', digits: false, ownKeys: false }); }
+  // The chorus goes on from the year to the answer.
+  if (old && moved && !(old.phase === 'year' && v.phase === 'reveal')) { stopClip(); audio.remote = null; }
+  if (moved || old.r.turn !== v.r.turn) { stopVoice(); clearTimeout(autoTimer); ui.soon = false; Object.assign(ui, { field: 'title', digits: false, ownKeys: false }); }
   if (old?.round !== v.round) heard = { round: v.round, at: 0 };
   if (moved || old.r.turn !== v.r.turn) settle(450);
   app.v = v;
   if (v.phase === 'answer') {
     const key = `${v.round}-${v.r.stage}-${v.r.turn}-${v.r.tried.length}`;
-    if (ui.deadline?.key !== key) ui.deadline = { key, at: Date.now() + 45_000 + (v.r.tried.length ? 1200 : 0) };
+    if (ui.deadline?.key !== key) ui.deadline = { key, at: Date.now() + ANSWER_MS + (v.r.tried.length ? 1200 : 0) };
   } else ui.deadline = null;
   if (ui.dial?.round !== v.round || ui.dial.low > v.yearMin) {
     const mid = Math.round((v.yearMin + v.yearMax) / 2);
@@ -229,10 +234,12 @@ function show(v, quiet = false) {
   if (v.seq < ui.seen) ui.seen = 0;                       // a new game counts from zero
   if (!quiet && v.last && v.last.seq > ui.seen) celebrate(v, old);
   ui.seen = v.seq;
+  if (moved && app.role !== 'guest') knowChorus(app.S);
   if (quiet || !old || app.role !== 'shared') return;
+  if (moved && (v.phase === 'year' || v.phase === 'reveal')) chorusSoon(v.phase === 'year' ? 1100 : 200);
   if (v.phase === 'answer' && (moved || old.r.turn !== v.r.turn)) voiceSoon(old.phase === 'listen' ? 0 : 1300);
   if (v.last?.type === 'cancel' && old.phase === 'answer') {
-    if (nextClip(v).from) autoPlay(450, true);              // the rest of the clip that the buzz cut off
+    if (nextClip(v).from) autoPlay(450, true); else partOver();             // the rest of the clip that the buzz cut off
   } else if (v.phase === 'listen' && moved) autoPlay(v.last?.type === 'skipped' && old.round !== v.round ? 2600 : old.round === v.round ? 1900 : 500);
 }
 
@@ -248,12 +255,55 @@ function autoPlay(ms, goOn = false) {
   }, ms);
 }
 
+// A part of the song is over: three seconds to think, then the next part starts by itself.
+const THINK_MS = 3000;
+function partOver() {
+  const v = app.v;
+  if (!autoOn() || app.role !== 'shared' || v?.phase !== 'listen') return;
+  clearTimeout(autoTimer);
+  const { round, r: { stage } } = v;
+  ui.soon = true;
+  autoTimer = setTimeout(() => {
+    const { v } = app;
+    ui.soon = false;
+    if (app.screen === 'game' && !app.menu && !document.hidden && v?.phase === 'listen' && v.round === round && v.r.stage === stage && !audio.on && !audio.starting) actions.more();
+    else render();
+  }, THINK_MS);
+  render();
+}
+const waitAgain = () => { if (app.screen === 'game' && app.v?.phase === 'listen' && app.v.r.heard && !audio.on && !audio.starting && !audio.error) partOver(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) waitAgain(); });
+
+// Once the guessing is over, the chorus plays until the next song.
+function chorusSoon(ms) {
+  if (!autoOn()) return;
+  const { round } = app.v;
+  autoTimer = setTimeout(() => {
+    if (app.screen === 'game' && !document.hidden && app.v?.round === round && ['year', 'reveal'].includes(app.v.phase) && !audio.on && !audio.starting) playChorus();
+  }, ms);
+}
+function playChorus() {
+  const { clip } = app.S?.tracks[app.v.round] ?? app.v, known = clip.kind === 'demo' ? 0 : clip.chorus ?? guessChorus(clip.length);
+  const rest = clip.length ? Math.max(20, clip.length - known - 2) : 90;
+  playClip(clip, app.role === 'shared' ? Math.min(rest, 300) : 30, { base: known });
+}
+// Looks up this song's chorus and the next one's while the players are still guessing.
+async function knowChorus(S) {
+  for (const t of S?.tracks.slice(S.round, S.round + 2) ?? []) {
+    if (t.clip.kind !== 'spotify' || t.chorusAsked) continue;
+    t.chorusAsked = true;
+    const at = await findChorus(t);
+    if (at !== null) t.clip.chorus = at;
+    if (app.S === S) save();
+  }
+}
+
 /* ---------- answering by voice, or on the keys in the game ---------- */
 
-const voice = { state: 'off', text: '', id: 0, tries: 0, stop: null, timer: 0 };
+const voice = { state: 'off', text: '', id: 0, tries: 0, stop: null, timer: 0, asking: 0 };
 function stopVoice() {
   voice.id++; clearTimeout(voice.timer); voice.stop?.();
-  Object.assign(voice, { state: 'off', text: '', stop: null });
+  Object.assign(voice, { state: 'off', text: '', stop: null, asking: 0 });
 }
 let fingerDown = false;
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { fingerDown = false; }, true);
@@ -275,17 +325,26 @@ function startVoice() {
   stopVoice();
   const id = voice.id, mine = fn => (...a) => { if (id === voice.id) fn(...a); };
   voice.state = 'on'; ui.ownKeys = false; render();
+  if (!voice.tries) voice.asking = Date.now();
   voice.stop = listen({
+    onready: mine(() => { voice.asking = 0; }),
     onheard: mine((ways, final) => { voice.text = ways[0]; if (final) heardAnswer(ways); render(); }),
     onfail: mine(why => {
+      voice.asking = 0;
       if (why === 'silent' && inputs().some(([, el]) => el.value.trim())) lockSoon(); else voice.state = why;
       render();
     }),
   });
 }
-function heardAnswer(ways) {
-  if (saysPass(ways[0])) return actions.pass();
+function fillFrom(ways) {
   const open = emptyParts(), got = understand(ways, catalogue(), app.S.tracks[app.S.round], open);
+  for (const part of open) if (got?.[part]) $(`#g-${part}`).value = got[part];
+  return got;
+}
+function heardAnswer(ways) {
+  voice.asking = 0;
+  if (saysPass(ways[0])) return actions.pass();
+  const open = emptyParts(), got = fillFrom(ways);
   if (!got) {
     // Heard something, but no known song: show it and let the player decide.
     if (inputs().length > open.length) return lockSoon();
@@ -293,7 +352,6 @@ function heardAnswer(ways) {
     voice.state = 'unsure';
     return;
   }
-  for (const part of open) if (got[part]) $(`#g-${part}`).value = got[part];
   if (emptyParts().length && voice.tries++ < 1) startVoice(); else lockSoon();
 }
 function lockSoon() {
@@ -342,7 +400,7 @@ function celebrate(v, old) {
     say(`${name} got the ${hits.join(' and ')}, ${pts} points.`);
   }
   if (type === 'miss' || type === 'pass') {
-    const next = v.phase === 'answer' ? `${v.names[v.r.turn]} can steal it` : v.phase === 'year' ? 'On to the year' : `${v.ladder[v.r.stage] - v.ladder[v.r.stage - 1]} more seconds`;
+    const next = v.phase === 'answer' ? `${v.names[v.r.turn]} can steal it` : v.phase === 'year' ? 'On to the year' : lastPart(v) ? 'Now it plays on' : `${v.ladder[v.r.stage] - v.ladder[v.r.stage - 1]} more seconds`;
     if (type === 'miss') { if (mine) { flash(p, 'miss', 'Nope', me() === null ? next : ''); sfx('miss'); buzzPhone(20); } say(`${name} missed.`); }
     else if (me() === null) { flash(p, 'pass', 'Pass', next); say(`${name} passed.`); }
   }
@@ -388,11 +446,16 @@ function toast(message) {
 
 setInterval(() => {
   if (app.screen !== 'game' || app.role !== 'shared' || !ui.deadline || app.v?.phase !== 'answer') return;
+  // The clock waits while the phone asks whether the microphone may be used.
+  if (voice.asking) { if (Date.now() - voice.asking < 20_000) { ui.deadline.at = Date.now() + ANSWER_MS; return; } voice.asking = 0; }
   const left = secondsLeft(), el = $('#clock');
-  if (el) { el.textContent = left; el.classList.toggle('late', left <= 10); }
-  if (left <= 0) submitGuess();
+  if (el) { el.textContent = left; el.classList.toggle('late', left <= 5); }
+  if (left > 0) return;
+  if (voice.state === 'on' && voice.text) fillFrom([voice.text]);      // cut off in the middle of a word
+  submitGuess();
 }, 250);
-const secondsLeft = () => clamp(Math.ceil(((ui.deadline?.at ?? 0) - Date.now()) / 1000), 0, 45);
+const ANSWER_MS = 13_000;
+const secondsLeft = () => clamp(Math.ceil(((ui.deadline?.at ?? 0) - Date.now()) / 1000), 0, ANSWER_MS / 1000);
 
 function submitGuess() {
   const v = app.v, p = v.phase === 'answer' ? v.r.turn : me();
@@ -441,6 +504,7 @@ async function startGame() {
       ? twoNames(cleanName(app.name, 'Player 1'), cleanName(app.peer.name, 'Player 2'))
       : twoNames(cleanName(d.names[0], 'Player 1'), cleanName(d.names[1], 'Player 2'));
     app.role = d.mode === 'duel' ? 'host' : 'shared';
+    if (d.start === 'random') for (const t of tracks) t.clip = { ...t.clip, at: randomSpot(t.clip.length) };
     app.S = newGame({ mode: d.mode, names, tracks, ladder: d.ladder });
     if (d.pool !== 'demo') remember(tracks);
     app.busy = ''; app.v = null; ui.dial = null;
@@ -685,8 +749,8 @@ function recordFor(v, { mute = false } = {}) {
   return html`<button class="record ${state} ${!r.heard && !now && !mute ? 'inviting' : ''}" data-key="record" data-act="play"
       aria-label="${now ? 'Playing' : mute ? `${v.names[0]} plays the ${secs} second clip` : more ? `Play ${more} more seconds` : `Play the first ${secs} ${secs === 1 ? 'second' : 'seconds'}`}">
     ${disc({ stages: v.ladder.length, stage: r.stage, full: r.stage + (r.heard ? 1 : 0), playing: now })}
-    <span class="label"><small>${now ? 'Listen' : state === 'starting' ? 'Cueing' : r.heard ? 'Again' : mute ? 'Next up' : 'Play'}</small>
-      ${now ? html`<b id="left">${now.left}</b>` : html`<b>${more ? '+' : ''}${more || secs}s</b>`}</span>
+    <span class="label"><small>${now ? (now.left === 'on' ? 'Plays' : 'Listen') : state === 'starting' ? 'Cueing' : r.heard ? 'Again' : mute ? 'Next up' : 'Play'}</small>
+      ${now ? html`<b id="left">${now.left}</b>` : html`<b>${lastPart(v) ? 'on' : html`${more ? '+' : ''}${more || secs}s`}</b>`}</span>
     ${arm}</button>`;
 }
 
@@ -766,9 +830,10 @@ const screens = {
           ${field('code', 'Have a code?', html`type="text" placeholder="ABCD" value="${app.code}" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" data-bind="code"`)}
           <button class="btn">Join</button></form>`}
       <details class="how"><summary>How to play</summary>
-        <p>A song plays for a few seconds. Name the title or the artist. If nobody gets it, the song plays on for fewer points. Buzzed too early? Cancel, and the song plays on. If you both press Pass, it is skipped.</p>
+        <p>A song plays for a few seconds. Name the title or the artist. If nobody gets it, the song plays on after three seconds, for fewer points. You have 13 seconds to answer. Buzzed too early? Cancel, and the song plays on. If you both press Pass, it is skipped.</p>
         <p>After you buzz, say the answer out loud. Or type a few letters and tap the right one.</p>
-        <p>Then both of you guess the year. Close counts, and so do typos.</p></details>
+        <p>Then both of you guess the year. Close counts, and so do typos. The chorus plays until the next song.</p></details>
+      ${pageVersion !== 'dev' && html`<p class="hint center">Version ${pageVersion.replace(/^\d{4}(\d\d)(\d\d)(\d\d)(\d\d)-.*$/, (all, m, d, h, min) => `${Number(d)}.${Number(m)}. ${h}:${min} UTC`)}</p>`}
     </div></main>`,
 
   join: () => html`<main class="home">
@@ -867,12 +932,13 @@ function setupScreen() {
     <div class="sheet">
       ${duel ? nameField(app.name) : html`<div class="pair" data-key="pair">
         ${[['Player 1, near side', 'name0'], ['Player 2, far side', 'name1']].map(([label, bind], p) => html`<div class="tint p${p}">${field(bind, label, html`type="text" value="${d.names[p]}" placeholder="Name" maxlength="14" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" data-bind="${bind}"`)}</div>`)}</div>`}
+      <section data-key="begin"><h2>Which game?</h2><div class="seg">${[['beginning', 'Classic', 'From the first second'], ['random', 'Random spot', 'Starts mid-song']].map(([id, name, note]) => html`<button type="button" data-act="begin" data-id="${id}" aria-pressed="${yes((d.start ?? 'beginning') === id)}"><b>${name}</b><small>${note}</small></button>`)}</div></section>
       <section data-key="songs"><h2>Which songs?</h2>
         <div class="cards">${pools.filter(([id]) => !app.preview || id === 'demo').map(([id, name, note]) => html`<button type="button" class="card ${id}" data-act="pool" data-id="${id}" aria-pressed="${yes(d.pool === id)}">${art[id]}<b>${name}</b><small>${note}</small></button>`)}</div>
         ${poolPanel(d)}</section>
       <section data-key="rounds"><h2>How many?</h2><div class="seg">${counts.map(n => html`<button type="button" data-act="rounds" data-n="${n}" aria-pressed="${yes(rounds === n)}"><b>${n}</b><small>songs</small></button>`)}</div></section>
-      <section data-key="level"><h2>How hard?</h2><div class="seg">${Object.entries(LADDERS).map(([id, l]) => html`<button type="button" data-act="ladder" data-id="${id}" aria-pressed="${yes(d.ladder === id)}"><b>${id[0].toUpperCase() + id.slice(1)}</b><small>${l.join(' ')}s</small></button>`)}</div>
-        <p class="hint">Seconds of the song you have heard in total. Each clip carries on where the last one stopped.</p></section>
+      <section data-key="level"><h2>How hard?</h2><div class="seg">${Object.entries(LADDERS).map(([id, l]) => html`<button type="button" data-act="ladder" data-id="${id}" aria-pressed="${yes(d.ladder === id)}"><b>${id[0].toUpperCase() + id.slice(1)}</b><small>${duel ? `${l.join(' ')}s` : `${l.slice(0, -1).join(' ')}s, on`}</small></button>`)}</div>
+        <p class="hint">Seconds of the song you have heard in total. Each part carries on where the last one stopped.${!duel && ' The last one plays until someone buzzes.'}</p></section>
       ${d.pool !== 'demo' && signedIn() && html`<section data-key="sound"><h2>Where does it play?</h2>${soundPicker()}</section>`}
     </div>
     <footer class="bar">${problem(app.error)}${!app.error && why && !sign && html`<p class="hint center">${why}</p>`}
@@ -956,7 +1022,7 @@ function tableScreen(v) {
     <span class="who"><span class="nick">${v.names[p]}</span>${tags(v, p)}<b data-score="${p}">${v.scores[p]}</b></span></button>`;
   return html`<main class="table">${upright}${half(1)}${half(0)}${passer(1)}${passer(0)}
     <div class="deck">${menuButton}${recordFor(v)}
-      ${live ? html`<button class="more" data-act="more" aria-label="${next ? `Play on, up to ${next} seconds` : 'Skip to the year'}"><small>${next ? 'More' : 'Skip to'}</small><b>${next ? `+${next - v.ladder[r.stage]}s` : 'Year'}</b></button>`
+      ${live ? html`<button class="more ${ui.soon ? 'soon' : ''}" data-act="more" aria-label="${next ? (lastPart(v, r.stage + 1) ? 'Play on until someone buzzes' : `Play on, up to ${next} seconds`) : 'Skip to the year'}"><small>${!next ? 'Skip to' : lastPart(v, r.stage + 1) ? 'Play' : 'More'}</small><b>${!next ? 'Year' : lastPart(v, r.stage + 1) ? 'on' : `+${next - v.ladder[r.stage]}s`}</b></button>`
         : html`<span class="count">${v.round + 1}<small>of ${v.total}</small></span>`}</div>
     ${trouble('play')}</main>`;
 }
@@ -986,7 +1052,7 @@ function answerScreen(v) {
     off: html`<b>${typed ? '' : `Type ${ui.field === 'title' ? 'the song' : 'the artist'}`}</b><small>${typed ? '' : 'A few letters are enough'}</small>`,
   }[voice.state];
   return html`<main class="answer p${p} ${ui.ownKeys ? 'own' : ''}" data-key="answer${v.round}-${v.r.stage}-${p}">
-    <header><div><p>${steal ? 'Steal it' : 'Your answer'}</p><h1>${v.names[p]}</h1></div><span id="clock" class="clock ${left <= 10 ? 'late' : ''}" role="timer" aria-label="Seconds left">${left}</span></header>
+    <header><div><p>${steal ? 'Steal it' : 'Your answer'}</p><h1>${v.names[p]}</h1></div><span id="clock" class="clock ${left <= 5 ? 'late' : ''}" role="timer" aria-label="Seconds left">${left}</span></header>
     <form class="paper on-${ui.field}" data-form="guess" data-key="form" autocomplete="off">
       ${guessFields(v, p)}
       <div class="helper ${voice.state}" data-key="helper">${picks.length ? picks.map(name => html`<button type="button" class="pick" data-key="pick-${name}" data-act="pick" data-name="${name}"><span>${name}</span></button>`) : html`<div class="status" role="status">${voice.state === 'on' && html`<i class="ear">${mic}</i>`}<span>${status}</span></div>`}</div>
@@ -1040,7 +1106,7 @@ function revealScreen(v) {
         <ul>${line('Title', r.got[p].title)}${line('Artist', r.got[p].artist)}${line(html`${r.years[p]}, <small>${offBy(r.years[p], t.year)}</small>`, r.yearPts[p])}</ul></section>`)}</div>
       ${trouble('hear')}
       <div class="row tools">${host && html`<div class="fix" role="group" aria-label="Correct the year"><button data-act="fix" data-n="-1" aria-label="One year earlier">-</button><span>Wrong year?</span><button data-act="fix" data-n="1" aria-label="One year later">+</button></div>`}
-        ${canHear && html`<button class="btn small plain" data-act="${now || audio.starting ? 'hush' : 'hear'}">${audio.starting ? 'Cueing' : now ? 'Stop' : 'Hear more'}</button>`}</div>
+        ${canHear && html`<button class="btn small plain" data-act="${now || audio.starting ? 'hush' : 'hear'}">${audio.starting ? 'Cueing' : now ? 'Stop' : 'Play chorus'}</button>`}</div>
     </div><footer class="bar"><button class="btn big" data-act="next">${v.round + 1 >= v.total ? 'See who won' : 'Next song'}</button></footer></main>`;
 }
 
@@ -1092,6 +1158,7 @@ const actions = {
   },
   rounds(el) { setDraft({ rounds: Number(el.dataset.n) }); },
   ladder(el) { setDraft({ ladder: el.dataset.id }); },
+  begin(el) { device.set('start', el.dataset.id); setDraft({ start: el.dataset.id }); },
   // One tap picks a decade, a second tap on another one makes it a range, a third starts over.
   decade(el) {
     const y = Number(el.dataset.y), { from, to } = app.draft, single = from === to;
@@ -1129,7 +1196,7 @@ const actions = {
   addpool: addMySongs,
   reconnect() { app.error = ''; connect(app.seat); render(); },
   menu() { app.menu = true; stopVoice(); if (audio.error) audio.error = ''; render(); $('.dialog .btn.big')?.focus({ preventScroll: true }); },
-  closemenu() { app.menu = false; render(); },
+  closemenu() { app.menu = false; render(); waitAgain(); },
   leave() { leave(); },
 
   play() {
@@ -1137,8 +1204,8 @@ const actions = {
     if (!v || v.phase !== 'listen' || audio.starting || audio.warming) return;
     if (app.role === 'guest' && !ownSound()) return toast(`${v.names[0]} plays the clip`);
     const at = { round: v.round, stage: v.r.stage };
-    const { from, secs } = nextClip(v);
-    playClip(v.clip, secs, { from, onstart: () => { if (app.role !== 'guest') act(0, { type: 'heard', ...at }); } });
+    const { from, secs, open } = nextClip(v);
+    playClip(v.clip, secs, { from, open, onend: partOver, onstart: () => { if (app.role !== 'guest') act(0, { type: 'heard', ...at }); } });
   },
   buzz(el) { act(Number(el.dataset.p), { type: 'buzz' }); },
   giveup(el) { act(Number(el.dataset.p), { type: 'giveup' }); },
@@ -1148,7 +1215,7 @@ const actions = {
   dial(el) { turnDial(Number(el.dataset.p), Number(el.dataset.n)); },
   year(el) { const p = Number(el.dataset.p); act(p, { type: 'year', year: ui.dial.years[p] }); buzzPhone(25); },
   fix(el) { act(0, { type: 'fixYear', year: app.v.track.year + Number(el.dataset.n) }); },
-  hear() { playClip(app.v.clip, 30); },
+  hear() { playChorus(); },
   hush() { stopClip(); render(); },
   speak() { voice.tries = 0; startVoice(); },
   pick(el) {
@@ -1245,8 +1312,23 @@ async function loadConfig() {
   return null;
 }
 
+// Phones keep old copies of a page. config.json is always fetched fresh, so it tells when there is a newer game.
+const pageVersion = document.querySelector('meta[name="version"]')?.content ?? 'dev';
+function moveToNewest(config) {
+  const newest = config?.version, q = new URLSearchParams(location.search);
+  if (!newest || pageVersion === 'dev' || newest === pageVersion || tab.get('updated') === newest || q.has('code') || q.has('error')) return false;
+  tab.set('updated', newest); q.set('v', newest);
+  location.replace(`${location.pathname}?${q}`);
+  return true;
+}
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && ['home', 'setup'].includes(app.screen) && !app.busy) moveToNewest(await loadConfig());
+});
+
 async function boot() {
   const config = await loadConfig();
+  if (moveToNewest(config)) return;
+  if (/[?&]v=/.test(location.search)) history.replaceState(null, '', location.search.replace(/([?&])v=[^&]*&?/, '$1').replace(/[?&]$/, '') || location.pathname);
   // Spotify sends people back to 127.0.0.1 and does not accept localhost.
   if (config && location.hostname === 'localhost') return location.replace(location.href.replace('//localhost', '//127.0.0.1'));
   app.preview = !config; app.static = config?.static === true; app.clientId = config?.clientId ?? ''; app.joinOrigin = config?.joinOrigin ?? null;

@@ -29,7 +29,7 @@ export function suggest(typed, list, most = 4) {
   };
   const found = list.map(item => [rank(item), item.show]).filter(([r]) => r < 9)
     .sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])).map(([, show]) => show);
-  return found.length === 1 && found[0] === typed ? [] : found.slice(0, most);
+  return found.slice(0, most);
 }
 
 const FILLER = /^(um|uh|er|ok|okay|so|well|maybe|i think|i guess|i say|i know|its|it is|it was|this is|that is|thats|song is|title is|song called|called|artist is|singer is|from|by)\s+/;
@@ -95,7 +95,7 @@ export const canListen = () => !!Engine() && globalThis.isSecureContext !== fals
 
 // Listens to one sentence. onheard(ways, final) may come several times, onfail('blocked' | 'silent') at most once.
 // Returns a function that stops it for good.
-export function listen({ onheard, onfail }) {
+export function listen({ onheard, onfail, onready }) {
   let over = false, timer = 0, latest = null;
   const ear = new (Engine())();
   Object.assign(ear, { lang: 'en-US', continuous: false, interimResults: true, maxAlternatives: 5 });
@@ -116,6 +116,7 @@ export function listen({ onheard, onfail }) {
     if (results.every(r => r.isFinal)) return finish('done');
     onheard(latest, false); patience(1800);
   };
+  ear.onstart = () => { if (!over) onready?.(); };
   ear.onerror = e => finish(/not-allowed|service-not-allowed|audio-capture/.test(e.error) ? 'blocked' : 'silent');
   ear.onend = () => finish('silent');
   try { ear.start(); patience(8000); } catch { queueMicrotask(() => finish('blocked')); }

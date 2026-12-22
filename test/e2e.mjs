@@ -32,7 +32,7 @@ const uriOf = i => `spotify:track:${String(i).padStart(22, 'T')}`;
 const songOfUri = uri => SONGS[Number(uri.replace(/\D/g, ''))];
 // Every release here is a reissue ten years late, so the original year has to come from elsewhere.
 const release = (song, extra = {}) => ({
-  name: `${song.title} - Remastered`, uri: uriOf(SONGS.indexOf(song)), is_local: false, is_playable: true,
+  name: `${song.title} - Remastered`, uri: uriOf(SONGS.indexOf(song)), duration_ms: 200_000, is_local: false, is_playable: true,
   artists: song.artists.map(name => ({ name })),
   album: { name: 'Reissue', release_date: `${Math.min(song.year + 10, 2026)}-03-01`, images: [{ url: 'https://i.scdn.co/image/big' }, { url: 'https://i.scdn.co/image/cover1' }] }, ...extra,
 });
@@ -78,6 +78,7 @@ class FakeSpotify {
       case 'i.scdn.co': return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#7a2f8f"/></svg>' });
       case 'sdk.scdn.co': return route.fulfill({ contentType: 'text/javascript', body: FAKE_SDK });
       case 'accounts.spotify.com': return url.pathname === '/authorize' ? this.authorize(route, url.searchParams) : this.token(new URLSearchParams(req.postData()), json);
+      case 'lrclib.net': return this.lyrics(url.searchParams, json);
       case 'musicbrainz.org': return this.musicbrainz(url.searchParams.get('query'), json);
       case 'api.spotify.com': {
         const who = this.tokens.get(req.headers().authorization?.replace('Bearer ', ''));
@@ -147,6 +148,14 @@ class FakeSpotify {
     const other = { ...release(SONGS[0]), name: 'Something Else', uri: uriOf(9999), artists: [{ name: 'Nobody Known' }] };
     if (!song || SONGS.indexOf(song) % 40 === 3) return json({ tracks: { items: [other] } });
     return json({ tracks: { items: [other, release(song, { name: `${song.title} - Live at Wembley`, uri: uriOf(9998) }), release(song)] } });
+  }
+  // Every song has its chorus at 1:05 and 2:05. Now and then the service knows nothing.
+  lyrics(q, json) {
+    this.lyricsAsked = (this.lyricsAsked ?? 0) + 1;
+    if (this.noLyrics) return json([]);
+    const at = (m, s, words) => `[0${m}:${String(s).padStart(2, '0')}.00] ${words}`, verse = n => [0, 1, 2, 3].map(i => at(n, 20 + i * 5, `a${n}${i} b${n}${i} c${n}${i}`));
+    const chorus = m => ['up we go', 'and around', 'here it comes again'].map((w, i) => at(m, 5 + i * 4, w));
+    return json([{ trackName: q.get('track_name'), artistName: q.get('artist_name'), duration: 201, syncedLyrics: [...verse(0), ...chorus(1), ...verse(1), ...chorus(2)].join('\n') }]);
   }
   musicbrainz(query, json) {
     const [, title, artist] = query.match(/^recording:"(.*)" AND artist:"(.*)"$/).map(s => s.replace(/\\(.)/g, '$1'));
@@ -427,7 +436,7 @@ test('double taps count once, also on two phones', { clientId: '' }, async world
 
   // The countdown runs out just before the tap lands.
   await next(phone); await phone.press('.record'); await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0'); await phone.type('#g-title', 'Totally Wrong');
-  await phone.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 44_000; });
+  await phone.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 12_300; });
   await phone.page.waitForFunction(() => document.querySelector('.answer.p1'));
   await phone.twice('.lock'); S = await phone.state(); assert.deepEqual([S.phase, S.r.turn], ['answer', 1]);
 
@@ -475,7 +484,7 @@ test('one phone: clips carry on, and two passes skip the song', async world => {
 const FAKE_EAR = () => {
   window.__ears = [];
   window.SpeechRecognition = window.webkitSpeechRecognition = class {
-    start() { if (window.__deaf) return setTimeout(() => this.onerror({ error: 'not-allowed' }), 20); window.__ears.push(this); this.tapped = navigator.userActivation.isActive; }
+    start() { setTimeout(() => { if (!window.__deaf) this.onstart?.(); }, 10); if (window.__deaf) return setTimeout(() => this.onerror({ error: 'not-allowed' }), 20); window.__ears.push(this); this.tapped = navigator.userActivation.isActive; }
     abort() { this.gone = true; setTimeout(() => this.onend?.(), 5); }
   };
   window.__say = (text, isFinal = true) => { const ear = window.__ears.findLast(e => !e.gone); ear.onresult({ results: [Object.assign([{ transcript: text }], { isFinal })] }); };
@@ -523,7 +532,7 @@ test('one phone: buzz and say it, songs start by themselves, the far player gets
     await phone.see('.half.live'); await phone.see('.record.playing');
     const from = (await heardClips(phone)).findLast(e => e.start === uri).from / 1000; assert.ok(Math.abs(from - cutAt) < .3, `went on at ${from}, cut at ${cutAt}`);
   }
-  await phone.see('.record:not(.playing):not(.starting)'); checkClips((await heardClips(phone)).slice(-2), uri, 5, cutAt);
+  await phone.see('.more.soon'); checkClips((await heardClips(phone)).slice(-2), uri, 5, cutAt);
   S = await phone.state(); assert.deepEqual([S.round, S.r.stage, S.phase], [2, 0, 'listen']);
   await phone.press('[data-act="giveup"][data-p="0"]'); await phone.press('[data-act="giveup"][data-p="1"]'); await phone.see('.flash:has-text("Skipped")');
   await phone.see('.record.playing'); assert.equal((await phone.state()).round, 3);
@@ -534,6 +543,50 @@ test('one phone: buzz and say it, songs start by themselves, the far player gets
   await tap('zzz'); await phone.press('.lock'); await phone.see('.answer.p1'); await phone.gone('.flash'); await phone.press('[data-act="pass"]');
   await phone.see('.table'); await phone.see('.record.playing'); assert.equal((await phone.state()).r.stage, 1);
   await phone.press('[data-act="menu"]'); await phone.look('menu'); await phone.press('[data-act="usevoice"]'); await phone.see('[data-act="usevoice"]:has-text("off")');
+});
+
+test('one phone: songs from a random spot, and the chorus until the next one', async world => {
+  const phone = await Person.open(world, PHONE, { auto: true });
+  await phone.page.goto(world.hosted); await phone.press('[data-mode="shared"]'); await phone.press('[data-act="begin"][data-id="random"]'); await signIn(phone, '.bar [data-act="signin"]', 'ann');
+  assert.equal(await phone.page.getAttribute('[data-act="begin"][data-id="random"]', 'aria-pressed'), 'true', 'kept through the sign-in'); await phone.look('random-setup');
+  await phone.press('[data-act="rounds"][data-n="5"]'); await phone.press('[data-act="start"]'); await phone.see('.table');
+  let S = await phone.state(); const spots = S.tracks.map(t => t.clip.at), starts = async uri => (await heardClips(phone)).filter(e => e.start === uri).map(e => e.from / 1000);
+  assert.ok(spots.every(at => at >= 20 && at <= 155) && new Set(spots).size > 1, `spots ${spots}`);
+
+  // Two seconds from there, then three more. Nobody knows it in the end.
+  const { uri } = S.tracks[0].clip; await phone.press('.record'); await phone.see('.half.live'); await phone.see('.record:not(.playing):not(.starting)'); checkClips(await heardClips(phone), uri, spots[0] + 2, spots[0]);
+  await phone.press('[data-act="more"]'); await phone.see('.half.live'); await phone.wait(200);
+  assert.ok(Math.abs((await starts(uri)).at(-1) - spots[0] - 2) < .3, 'carries on from there');
+  // The part ends, and three seconds later the next one starts by itself, for fewer points.
+  await phone.see('.more.soon'); const ended = Date.now(); assert.equal((await phone.state()).r.stage, 1); await phone.look('thinking');
+  await phone.see('.record.playing'); assert.ok(Math.abs(Date.now() - ended - 3300) < 900, `waited ${Date.now() - ended} ms`); assert.equal((await phone.state()).r.stage, 2);
+  // One player passes and stays out while the song goes on. The menu holds the game.
+  await phone.press('[data-act="giveup"][data-p="1"]'); await phone.press('.more:has-text("+10s")'); await phone.see('.half.p1:has-text("Passed")'); await phone.press('[data-act="giveup"][data-p="1"]:has-text("Undo")');
+  // The last part does not stop by itself.
+  await phone.see('.half.p1.live'); await phone.press('.more:has-text("on")'); await phone.see('.half.live'); assert.equal(await phone.text('#left'), 'on'); await phone.look('plays-on');
+  await phone.page.evaluate(() => { window.__sdk.since -= 60_000; }); await phone.wait(1500); assert.ok(await phone.has('.record.playing'), 'still playing after the old 30 seconds');
+  for (const label of ['Year']) { await phone.press(`.more:has-text("${label}")`); if (label !== 'Year') { await phone.see('.half.live'); await phone.wait(500); } }
+
+  // The chorus starts with the year and does not stop for the answer. It ends with the next song.
+  await phone.see('.years .dial'); await phone.wait(1700); assert.ok(Math.abs((await starts(uri)).at(-1) - 64.2) < .3, `chorus at ${(await starts(uri)).at(-1)}`);
+  const count = (await heardClips(phone)).length; await sharedYears(phone, [0, 0]); await phone.wait(600); await phone.look('chorus');
+  assert.equal((await heardClips(phone)).length, count, 'one piece of music'); assert.equal(await phone.text('.tools [data-act="hush"]'), 'Stop');
+  world.spotify.noLyrics = true; await next(phone); await phone.see('.record.playing');
+  assert.equal(await phone.page.evaluate(() => window.__sdk.uri), S.tracks[1].clip.uri);
+
+  // Named at once: the chorus follows too. Stop and start it by hand.
+  await phone.see('.half.live'); await phone.press('[data-act="buzz"][data-p="0"]'); await phone.see('.answer.p0'); await phone.wait(500);
+  await phone.type('#g-title', showTitle(S.tracks[1].title)); await phone.type('#g-artist', S.tracks[1].artists[0]); await phone.press('.lock');
+  await sharedYears(phone, [0, 0]); await phone.see('[data-act="hush"]'); await phone.press('[data-act="hush"]'); await phone.press('[data-act="hear"]:has-text("Play chorus")'); await phone.see('[data-act="hush"]:has-text("Stop")');
+  assert.ok(Math.abs((await starts(S.tracks[1].clip.uri)).at(-1) - 64.2) < .3);
+});
+
+test('an old copy of the page moves on to the newest version, once', async world => {
+  const phone = await Person.open(world, PHONE); let pages = 0;
+  await phone.page.route(/needle-drop\/(\?.*)?$/, async route => { const res = await route.fetch(); pages++; await route.fulfill({ response: res, body: (await res.text()).replace('content="dev"', `content="${/v=2026/.test(route.request().url()) ? '202612222000-abcdef' : '202612221900-aaaaaa'}"`) }); });
+  await phone.page.route(/config\.json/, route => route.fulfill({ json: { clientId: CLIENT_ID, static: true, version: '202612222000-abcdef' } }));
+  await phone.page.goto(world.hosted); await phone.see('.home:has-text("Version 22.12. 20:00")'); assert.deepEqual([pages, phone.page.url()], [2, world.hosted]);
+  await phone.look('home-version');
 });
 
 test('static host in a subfolder: sign in and play a full game on one phone', async world => {

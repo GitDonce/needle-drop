@@ -10,6 +10,7 @@ const heard = (track, ...ways) => understand(ways, list, track);
 test('suggestions: a few letters are enough, typos and accents are fine', () => {
   assert.ok(suggest('bohem', list.title).includes('Bohemian Rhapsody'));
   assert.ok(suggest('bohm', list.title).includes('Bohemian Rhapsody'), 'typo');
+  for (const { show, forms } of list.title) assert.ok(suggest(forms[0], list.title).includes(show), `${show}, typed in full`);
   assert.ok(suggest('rhaps', list.title).includes('Bohemian Rhapsody'), 'a later word');
   assert.deepEqual(suggest('azuol', list.title), ['Ąžuolas']);
   assert.deepEqual([suggest('', list.title), suggest('b', list.title), suggest('zzqqx', list.title)], [[], [], []]);

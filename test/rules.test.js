@@ -123,3 +123,11 @@ test('shared phone: when both pass on the same clip the song is skipped', () => 
   assert.deepEqual([S.phase, S.scores], ['over', [100, 0]]);
   assert.deepEqual(S.log.map(s => [s.pts, s.skipped]), [[[0, 0], true], [[100, 0], true]]);
 });
+
+test('shared phone: whoever passed stays out while the song goes on, until they take it back', () => {
+  const S = game('shared'), a = (p, x) => apply(S, p, { round: S.round, ...x });
+  a(0, { type: 'heard' }); a(1, { type: 'giveup' }); a(0, { type: 'more' }); a(0, { type: 'heard' });
+  assert.deepEqual([S.r.stage, S.r.passed, a(1, { type: 'buzz' })], [1, [false, true], false]);
+  a(1, { type: 'giveup' }); assert.equal(a(1, { type: 'buzz' }), true); a(1, { type: 'guess', title: 'wrong' }); a(0, { type: 'guess' });
+  a(0, { type: 'heard' }); a(1, { type: 'giveup' }); a(0, { type: 'more' }); a(0, { type: 'heard' }); a(0, { type: 'giveup' }); assert.equal(S.last.type, 'skipped');
+});
